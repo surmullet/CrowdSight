@@ -41,6 +41,10 @@ class JobManager:
             stmt = select(SessionRecord).where(SessionRecord.status.in_(["RUNNING", "CANCELLING"]))
             orphaned = list(session.scalars(stmt))
             for job in orphaned:
+                # Capture before overwriting: the audit trail must distinguish a
+                # job that died mid-run (RUNNING) from one that died during
+                # cancellation (CANCELLING).
+                previous_status = job.status
                 job.status = "FAILED"
                 job.error_code = "WORKER_CRASH_RECOVERED"
                 job.user_action_hint = "The processing worker was restarted while this job was running. Please retry the analysis."
@@ -50,7 +54,7 @@ class JobManager:
                     action="JOB_RECOVERED_FROM_CRASH",
                     entity_type="session",
                     entity_id=job.id,
-                    details={"previous_status": job.status},
+                    details={"previous_status": previous_status},
                 )
                 session.add(audit)
         return recovered

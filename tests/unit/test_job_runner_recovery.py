@@ -105,3 +105,80 @@ def test_recover_orphaned_jobs_on_worker_startup(job_setup: tuple[JobManager, Da
         # Check audit log
         logs = list(session.scalars(select(AuditLogRecord)))
         assert len(logs) == 2
+
+
+def test_recovery_audit_records_the_real_previous_status(
+    job_setup: tuple[JobManager, DatabaseManager],
+) -> None:
+    """The audit trail must say what the job was doing before recovery.
+
+    Regression test: `previous_status` was read after `job.status` had already
+    been overwritten to FAILED, so every recovery logged
+    `previous_status: FAILED`. That makes it impossible to tell whether a job
+    died mid-run (RUNNING) or during cancellation (CANCELLING).
+    """
+    job_mgr, db = job_setup
+
+    with db.get_session() as session:
+        media = MediaAssetRecord(
+            display_name="audit.mp4",
+            relpath="audit.mp4",
+            sha256="a" * 64,
+            duration_s=10.0,
+            fps=10.0,
+            frame_count=100,
+            width=640,
+            height=480,
+            codec="h264",
+            browser_playable=True,
+        )
+        session.add(media)
+        session.flush()
+
+        session.add(ZoneSetRecord(id="zs-audit", name="Audit Zone Set"))
+        session.flush()
+        zsv = ZoneSetVersionRecord(
+            zone_set_id="zs-audit",
+            version=1,
+            image_width=640,
+            image_height=480,
+            polygon_data={"zones": []},
+            sha256="b" * 64,
+        )
+        session.add(zsv)
+        session.flush()
+
+        def _job(session_id: str, status: str) -> SessionRecord:
+            return SessionRecord(
+                id=session_id,
+                media_asset_id=media.id,
+                zone_set_version_id=zsv.id,
+                model_profile_id="crowd_best_local_v2",
+                model_profile_sha256="c" * 64,
+                checkpoint_sha256="d" * 64,
+                status=status,
+            )
+
+        session.add_all(
+            [
+                _job("aaaaaaaa-0000-0000-0000-000000000001", "RUNNING"),
+                _job("aaaaaaaa-0000-0000-0000-000000000002", "CANCELLING"),
+            ]
+        )
+
+    assert job_mgr.recover_orphaned_jobs() == 2
+
+    with db.get_session() as session:
+        logs = {
+            log.entity_id: log.details
+            for log in session.scalars(
+                select(AuditLogRecord).where(
+                    AuditLogRecord.action == "JOB_RECOVERED_FROM_CRASH"
+                )
+            )
+        }
+
+    assert logs["aaaaaaaa-0000-0000-0000-000000000001"]["previous_status"] == "RUNNING"
+    assert (
+        logs["aaaaaaaa-0000-0000-0000-000000000002"]["previous_status"] == "CANCELLING"
+    )
