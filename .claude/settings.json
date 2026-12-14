@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_paths.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_bash.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/post_edit.py\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_verify.py\"",
+            "timeout": 900
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_start.py\""
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(bash scripts/ai/verify.sh:*)",
+      "Bash(python scripts/ai/changed_scope.py:*)",
+      "Bash(python scripts/semantic_lint.py)",
+      "Bash(pytest:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(.venv/Scripts/python.exe -m pytest:*)",
+      "Bash(.venv/bin/python -m pytest:*)",
+      "Bash(ruff check:*)",
+      "Bash(.venv/Scripts/ruff.exe check:*)",
+      "Bash(mypy:*)",
+      "Bash(.venv/Scripts/mypy.exe:*)",
+      "Bash(make check)",
+      "Bash(make test)",
+      "Bash(make lint)",
+      "Bash(make openapi)",
+      "Bash(pnpm run check)",
+      "Bash(pnpm run typecheck)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm vitest run:*)",
+      "Bash(pnpm run build)",
+      "Bash(pnpm install --frozen-lockfile)",
+      "Bash(pnpm codegen:api)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(ls:*)",
+      "Bash(wc -l:*)",
+      "Bash(find:*)",
+      "Bash(grep:*)",
+      "Bash(rg:*)",
+      "Read(./src/**)",
+      "Read(./tests/**)",
+      "Read(./web/src/**)",
+      "Read(./contracts/**)",
+      "Read(./docs/**)",
+      "Read(./scripts/**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./web/.env)",
+      "Read(./web/.env.*)",
+      "Read(./supabase_seeds/**)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(python scripts/load_supabase.py:*)",
+      "Bash(./load_supabase.bat:*)",
+      "Bash(load_supabase:*)",
+      "Bash(./test_db.bat:*)",
+      "Bash(python scripts/test_db_connection.py:*)",
+      "Bash(psql:*)",
+      "Bash(supabase:*)"
+    ]
+  }
+}

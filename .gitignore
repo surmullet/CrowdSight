@@ -129,8 +129,10 @@ desktop.ini
 *~
 
 # --- Private Agent & Handoff Prompts ---
+# NOTE: /AGENTS.md is intentionally NOT ignored. It is the committed, shared
+# source of truth for AI agents (read by Claude, Codex, Cursor, Copilot,
+# Gemini). Keep private prompts in /AGENT.md or docs/ instead.
 /AGENT.md
-/AGENTS.md
 /docs/AI_ML_KICKOFF_PROMPT.md
 
 # --- Private / Unreleased Workstreams ---
@@ -142,3 +144,6 @@ desktop.ini
 /scripts/evaluate_parking_occupancy.py
 /src/crowdsight/common/parking.py
 /src/crowdsight/parking/
+
+# Claude Code personal overrides (project settings are committed)
+.claude/settings.local.json

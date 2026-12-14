@@ -14,7 +14,9 @@
     "scripts/semantic_lint.py",
     "scripts/semantic_lint_config.json",
     "package-lock.json",
-    "pnpm-lock.yaml"
+    "pnpm-lock.yaml",
+    ".claude/skills/domain-language/SKILL.md",
+    ".claude/agents/domain-semantics-reviewer.md"
   ],
   "ignore_globs": [
     "tests/**",
