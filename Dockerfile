@@ -6,12 +6,13 @@
 FROM node:22-alpine AS web-builder
 WORKDIR /app/web
 
-# Install pnpm 9 LTS for stable container builds
-RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
-
-# Copy package manifests and install dependencies
+# Copy manifests first; corepack reads the pinned pnpm version from
+# package.json "packageManager", so the version is declared in exactly one place.
 COPY web/package.json web/pnpm-lock.yaml* web/pnpm-workspace.yaml* ./
-RUN pnpm install --frozen-lockfile || pnpm install
+RUN corepack enable && corepack install
+
+# Install dependencies. No `|| pnpm install` fallback: lockfile drift must fail loudly.
+RUN pnpm install --frozen-lockfile
 
 # Copy web source and build production bundle
 COPY web/ ./
@@ -39,21 +40,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install python dependencies
-COPY pyproject.toml ./
-RUN pip install --no-cache-dir \
-    fastapi uvicorn pydantic pydantic-settings sqlalchemy \
-    opencv-python-headless numpy shapely jsonschema \
-    structlog pyyaml httpx
-
 # Copy backend source code and contracts
+COPY pyproject.toml ./
 COPY src/ ./src/
 COPY configs/ ./configs/
 COPY contracts/ ./contracts/
 COPY scripts/ ./scripts/
 
-# Install the application package
-RUN pip install -e .
+# Install the application and its declared service runtime dependencies.
+# The dependency list lives in pyproject.toml only, so it cannot drift from CI.
+RUN pip install --no-cache-dir -e ".[service]"
 
 # Copy built frontend assets from Stage 1
 COPY --from=web-builder /app/web/dist ./web/dist

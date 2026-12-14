@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncGenerator
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import (
@@ -445,7 +445,7 @@ def delete_session(
         action="SESSION_PURGED",
         entity_type="session",
         entity_id=session_id,
-        details={"purged_at": datetime.utcnow().isoformat()},
+        details={"purged_at": datetime.now(timezone.utc).isoformat()},
     )
     db.add(audit)
 
