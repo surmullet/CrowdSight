@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from crowdsight.service.api.app import create_app
 from crowdsight.service.api.deps import init_service_dependencies
+from tests.conftest import seed_users_and_authenticate
 
 
 @pytest.fixture
@@ -22,7 +23,7 @@ def client(tmp_path: Path) -> TestClient:
         artifacts_dir=art_dir,
     )
     app = create_app()
-    return TestClient(app)
+    return seed_users_and_authenticate(TestClient(app))
 
 
 def _setup_session_with_data(client: TestClient, tmp_path: Path) -> tuple[str, str]:

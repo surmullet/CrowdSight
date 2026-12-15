@@ -389,3 +389,58 @@ def test_inactive_user_cannot_authenticate(auth_client: TestClient) -> None:
     assert resp.status_code in (400, 401, 403), (
         "an inactive account must not receive a token"
     )
+
+
+# --- Signing key and CORS configuration --------------------------------------
+
+
+def test_jwt_secret_required_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse to start with a default signing key outside development.
+
+    Regression test for finding F-02: a committed fallback secret let anyone
+    with repository access mint valid admin tokens.
+    """
+    from crowdsight.service.auth import security
+
+    monkeypatch.delenv("CROWDSIGHT_JWT_SECRET", raising=False)
+    for environment in ("production", "staging"):
+        monkeypatch.setenv("CROWDSIGHT_ENVIRONMENT", environment)
+        with pytest.raises(RuntimeError, match="CROWDSIGHT_JWT_SECRET is required"):
+            security._load_jwt_secret()
+
+
+def test_jwt_secret_rejects_short_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HS256 needs at least 32 bytes (RFC 7518 section 3.2)."""
+    from crowdsight.service.auth import security
+
+    monkeypatch.setenv("CROWDSIGHT_JWT_SECRET", "too-short")
+    monkeypatch.setenv("CROWDSIGHT_ENVIRONMENT", "production")
+    with pytest.raises(RuntimeError, match="at least 32 bytes"):
+        security._load_jwt_secret()
+
+
+def test_jwt_secret_accepts_a_strong_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from crowdsight.service.auth import security
+
+    strong = "x" * 48
+    monkeypatch.setenv("CROWDSIGHT_JWT_SECRET", strong)
+    monkeypatch.setenv("CROWDSIGHT_ENVIRONMENT", "production")
+    assert security._load_jwt_secret() == strong
+
+
+def test_cors_does_not_allow_wildcard_origin() -> None:
+    """Finding F-03: '*' plus credentials lets any site call the API.
+
+    Combined with the previously unauthenticated routes, any visited page
+    could enumerate and delete sessions.
+    """
+    from starlette.middleware.cors import CORSMiddleware
+
+    app = create_app()
+    cors = [m for m in app.user_middleware if m.cls is CORSMiddleware]
+    assert cors, "CORS middleware must be configured"
+
+    origins = cors[0].kwargs.get("allow_origins", [])
+    assert "*" not in origins, "wildcard origin must not be combined with credentials"
+    assert all(o.startswith(("http://localhost", "http://127.0.0.1")) for o in origins)
+    assert cors[0].kwargs.get("allow_headers") == ["Authorization", "Content-Type"]

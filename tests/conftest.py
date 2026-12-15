@@ -71,3 +71,37 @@ def all_six_fixtures(
         ("stale", fixture_stale),
         ("tracked", fixture_tracked),
     ]
+
+
+# --- Authenticated API test clients ------------------------------------------
+#
+# Every application route requires a bearer token (see
+# tests/unit/test_route_authorization.py). These helpers seed the default users
+# and attach a token so existing endpoint tests exercise behaviour rather than
+# re-testing the auth layer.
+
+
+def seed_users_and_authenticate(
+    client: Any,
+    *,
+    username: str = "admin",
+    password: str = "admin123",
+) -> Any:
+    """Seed default users and set an Authorization header on `client`.
+
+    Returns the same client for convenience. Role-denial behaviour is covered
+    separately in tests/unit/test_auth_denial_paths.py.
+    """
+    from crowdsight.service.api.deps import get_db_manager
+    from crowdsight.service.auth.security import seed_default_users_if_empty
+
+    with get_db_manager().get_session() as session:
+        seed_default_users_if_empty(session)
+
+    response = client.post(
+        "/api/v1/auth/login", json={"username": username, "password": password}
+    )
+    assert response.status_code == 200, f"login failed: {response.text}"
+    token = response.json()["access_token"]
+    client.headers.update({"Authorization": f"Bearer {token}"})
+    return client

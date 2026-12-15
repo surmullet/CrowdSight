@@ -16,9 +16,41 @@ from sqlalchemy.orm import Session
 from crowdsight.service.storage.models import UserRecord
 
 # JWT Secret & Algorithm
-JWT_SECRET_KEY = os.environ.get("CROWDSIGHT_JWT_SECRET", "crowdsight-super-secret-jwt-key-2026-prod")
+#
+# A committed fallback secret would let anyone with repository access mint
+# valid admin tokens for any deployment that forgot to set the variable, so
+# there is no production default. Development gets a clearly-labelled
+# ephemeral key instead; set CROWDSIGHT_JWT_SECRET for anything else.
 JWT_ALGORITHM = "HS256"
 DEFAULT_TOKEN_EXPIRE_HOURS = 24
+MIN_SECRET_BYTES = 32  # RFC 7518 section 3.2 for HS256
+
+_DEV_SECRET = "insecure-development-only-do-not-deploy-" + "0" * 24
+
+
+def _load_jwt_secret() -> str:
+    secret = os.environ.get("CROWDSIGHT_JWT_SECRET", "").strip()
+    environment = os.environ.get("CROWDSIGHT_ENVIRONMENT", "development").strip().lower()
+
+    if secret:
+        if len(secret.encode("utf-8")) < MIN_SECRET_BYTES:
+            raise RuntimeError(
+                "CROWDSIGHT_JWT_SECRET must be at least "
+                f"{MIN_SECRET_BYTES} bytes for HS256; got {len(secret.encode('utf-8'))}."
+            )
+        return secret
+
+    if environment in ("production", "staging"):
+        raise RuntimeError(
+            "CROWDSIGHT_JWT_SECRET is required when "
+            f"CROWDSIGHT_ENVIRONMENT={environment!r}. Refusing to start with a "
+            "default signing key."
+        )
+
+    return _DEV_SECRET
+
+
+JWT_SECRET_KEY = _load_jwt_secret()
 
 
 class UserRole(str, Enum):

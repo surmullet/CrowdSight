@@ -17,6 +17,7 @@ from crowdsight.service.api.deps import (
     init_service_dependencies,
 )
 from crowdsight.service.storage.models import AuditLogRecord
+from tests.conftest import seed_users_and_authenticate
 from tests.e2e.test_synthetic_video_e2e import generate_synthetic_video
 
 
@@ -35,7 +36,7 @@ def api_context(tmp_path: Path) -> tuple[TestClient, str, str]:
         artifacts_dir=artifacts_dir,
     )
     app = create_app()
-    client = TestClient(app)
+    client = seed_users_and_authenticate(TestClient(app))
 
     # Register media
     video_path = media_dir / "test_video.mp4"

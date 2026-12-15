@@ -18,6 +18,7 @@ from crowdsight.service.api.deps import (
 )
 from crowdsight.service.artifacts.store import ArtifactSecurityError
 from crowdsight.service.storage.media_registry import MediaRegistry
+from tests.conftest import seed_users_and_authenticate
 from tests.e2e.test_synthetic_video_e2e import generate_synthetic_video
 
 
@@ -34,7 +35,7 @@ def media_context(tmp_path: Path) -> Generator[tuple[TestClient, str, Path], Non
         artifacts_dir=artifacts_dir,
     )
     app = create_app()
-    client = TestClient(app)
+    client = seed_users_and_authenticate(TestClient(app))
 
     video_path = media_dir / "clip.mp4"
     generate_synthetic_video(video_path, num_frames=12, width=320, height=240)

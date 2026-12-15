@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from crowdsight.service.api.deps import get_db
+from crowdsight.service.api.deps import get_db, require_write_role
 from crowdsight.service.domain.zones import (
     Point2D,
     ZoneDefinition,
@@ -114,7 +114,7 @@ def list_zone_sets(db: Session = Depends(get_db)) -> list[ZoneSetRecord]:
     return list(db.scalars(stmt))
 
 
-@router.post("", response_model=ZoneSetDetailResponse, summary="Create a new zone set with initial version (v1)")
+@router.post("", response_model=ZoneSetDetailResponse, summary="Create a new zone set with initial version (v1)", dependencies=[Depends(require_write_role)])
 def create_zone_set(
     payload: ZoneSetCreateRequest,
     db: Session = Depends(get_db),
@@ -165,7 +165,7 @@ def get_zone_set(zone_set_id: str, db: Session = Depends(get_db)) -> ZoneSetReco
     return zs
 
 
-@router.post("/{zone_set_id}/versions", response_model=ZoneSetVersionResponse, summary="Append a new immutable version")
+@router.post("/{zone_set_id}/versions", response_model=ZoneSetVersionResponse, summary="Append a new immutable version", dependencies=[Depends(require_write_role)])
 def create_zone_set_version(
     zone_set_id: str,
     payload: ValidationRequest,

@@ -7,7 +7,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from crowdsight.service.api.deps import get_db, get_media_registry
+from crowdsight.service.api.deps import get_db, get_media_registry, require_write_role
 from crowdsight.service.storage.media_registry import MediaRegistry
 from crowdsight.service.storage.models import MediaAssetRecord
 
@@ -49,7 +49,7 @@ def get_media_asset(
     return asset
 
 
-@router.post("/upload", response_model=MediaAssetResponse, status_code=201, summary="Upload a video file to the server catalog")
+@router.post("/upload", response_model=MediaAssetResponse, status_code=201, summary="Upload a video file to the server catalog", dependencies=[Depends(require_write_role)])
 async def upload_media(
     request: Request,
     filename: str = Query(..., description="Tên tệp video tải lên"),

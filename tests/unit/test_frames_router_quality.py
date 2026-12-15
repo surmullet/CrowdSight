@@ -23,6 +23,7 @@ from crowdsight.service.storage.models import (
     ZoneSetRecord,
     ZoneSetVersionRecord,
 )
+from tests.conftest import seed_users_and_authenticate
 
 SESSION_ID = "11111111-1111-1111-1111-111111111111"
 
@@ -70,7 +71,7 @@ def frames_context(tmp_path: Path) -> Generator[TestClient, None, None]:
         artifacts_dir=artifacts_dir,
     )
     app = create_app()
-    client = TestClient(app)
+    client = seed_users_and_authenticate(TestClient(app))
 
     with get_db_manager().get_session() as db:
         asset = MediaAssetRecord(

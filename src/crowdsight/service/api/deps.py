@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from crowdsight.service.artifacts.store import ArtifactStore
-from crowdsight.service.auth.security import decode_access_token
+from crowdsight.service.auth.security import UserRole, decode_access_token
 from crowdsight.service.jobs.runner import JobManager
 from crowdsight.service.storage.database import DatabaseManager
 from crowdsight.service.storage.media_registry import MediaRegistry
@@ -140,5 +140,12 @@ def require_role(*roles: str) -> Callable[[UserRecord], UserRecord]:
         return user
 
     return role_checker
+
+
+# Shared guard for state-changing routes: a VIEWER may read analysis results
+# but must never create, modify, or delete them. Applied per-route on write
+# handlers; reads are covered by the router-level get_current_user dependency
+# in api/app.py.
+require_write_role = require_role(UserRole.ADMIN.value, UserRole.OPERATOR.value)
 
 

@@ -5,11 +5,15 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-from crowdsight.service.api.deps import get_job_manager, init_service_dependencies
+from crowdsight.service.api.deps import (
+    get_current_user,
+    get_job_manager,
+    init_service_dependencies,
+)
 from crowdsight.service.api.errors import APIProblemException, problem_response
 from crowdsight.service.api.routers import (
     analytics_router,
@@ -54,13 +58,29 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
     )
 
-    # Enable CORS for local Vite development
+    # CORS. A wildcard origin combined with allow_credentials lets any site
+    # issue credentialed requests against the API, so origins are explicit and
+    # configurable via CROWDSIGHT_CORS_ORIGINS (comma-separated).
+    import os
+
+    configured_origins = os.environ.get("CROWDSIGHT_CORS_ORIGINS", "").strip()
+    allowed_origins = (
+        [origin.strip() for origin in configured_origins.split(",") if origin.strip()]
+        if configured_origins
+        else [
+            # Local Vite dev server (see web/vite.config.ts) and direct API access.
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:8001",
+            "http://127.0.0.1:8001",
+        ]
+    )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=allowed_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
     )
 
     # RFC 9457 Exception Handlers
@@ -120,16 +140,34 @@ def create_app() -> FastAPI:
             user_action_hint="Please report this issue to the engineering team",
         )
 
-    # Mount Routers
+    # Mount Routers.
+    #
+    # Authentication is attached here, at the mount point, rather than on each
+    # handler: a new route is then guarded by default instead of being exposed
+    # until someone remembers to add a dependency. Enforced by
+    # tests/unit/test_route_authorization.py, which enumerates the live route
+    # table and fails on any unguarded route.
+    #
+    # Reads require an authenticated user; writes additionally require a
+    # privileged role, so a VIEWER cannot mutate analysis data. Routers that
+    # mix both declare the stricter requirement per-route instead.
+    authenticated = [Depends(get_current_user)]
+
+    # Public: liveness/readiness probes and login.
     app.include_router(health_router)
     app.include_router(auth_router)
-    app.include_router(model_router)
-    app.include_router(media_router)
-    app.include_router(zone_sets_router)
-    app.include_router(sessions_router)
-    app.include_router(frames_router)
-    app.include_router(artifacts_router)
-    app.include_router(analytics_router)
+
+    # Read-only for any authenticated operator.
+    app.include_router(model_router, dependencies=authenticated)
+    app.include_router(frames_router, dependencies=authenticated)
+    app.include_router(artifacts_router, dependencies=authenticated)
+
+    # Mixed read/write routers: authenticated by default, with writes
+    # additionally gated by require_role on the individual routes.
+    app.include_router(media_router, dependencies=authenticated)
+    app.include_router(zone_sets_router, dependencies=authenticated)
+    app.include_router(sessions_router, dependencies=authenticated)
+    app.include_router(analytics_router, dependencies=authenticated)
 
     # Mount built frontend if available
     from pathlib import Path
