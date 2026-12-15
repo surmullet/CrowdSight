@@ -776,12 +776,31 @@ const AppContent: React.FC = () => {
       };
 
   const activeReadings: ZoneReading[] = (realFrameObs?.zone_readings && realFrameObs.zone_readings.length > 0)
-    ? realFrameObs.zone_readings.map((zr: any) => ({
-        status: (zr.status === 'NOT_FULLY_OBSERVED' || zr.status === 'UNKNOWN' ? zr.status : 'COUNTED') as ZoneReading['status'],
-        count: zr.count ?? 0,
-        zoneId: zr.zoneId || zr.zone_id,
-        zoneName: zr.zoneName || zr.name,
-      }))
+    ? realFrameObs.zone_readings.map((zr: any) => {
+        // Anything that is not an explicit COUNTED reading is missing
+        // evidence and must never carry a count. STALE in particular is
+        // emitted by the backend with visible_count=null.
+        const rawStatus = zr.status ?? zr.availability;
+        const count = zr.count ?? zr.visible_count;
+        if (rawStatus !== 'COUNTED' || count === null || count === undefined) {
+          const status: ZoneReading['status'] =
+            rawStatus === 'NOT_FULLY_OBSERVED' || rawStatus === 'STALE'
+              ? rawStatus
+              : 'UNKNOWN';
+          return {
+            status,
+            zoneId: zr.zoneId || zr.zone_id,
+            zoneName: zr.zoneName || zr.name,
+            ...(status === 'STALE' ? { staleGapSeconds: zr.staleGapSeconds ?? 0 } : {}),
+          } as ZoneReading;
+        }
+        return {
+          status: 'COUNTED',
+          count,
+          zoneId: zr.zoneId || zr.zone_id,
+          zoneName: zr.zoneName || zr.name,
+        } as ZoneReading;
+      })
     : (sampleZones && sampleZones.length > 0)
       ? sampleZones.map((z: any) => {
           const count = (realFrameObs?.detections || []).filter((d: any) => {
