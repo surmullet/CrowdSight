@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Banner } from '@/shared/ui/Banner';
 import { formatMediaTime } from '@/features/player/PlayerControls';
+import { authFetch } from '@/shared/api/authFetch';
 
 export interface MediaCatalogItem {
   id: string;
@@ -96,7 +97,7 @@ export const NewSessionWizard: React.FC<NewSessionWizardProps> = ({
         const newMedia = await onUploadMedia(file);
         setSelectedMediaId(newMedia.id);
       } else {
-        const res = await fetch(`/api/v1/media/upload?filename=${encodeURIComponent(file.name)}`, {
+        const res = await authFetch(`/api/v1/media/upload?filename=${encodeURIComponent(file.name)}`, {
           method: 'POST',
           body: file,
         });

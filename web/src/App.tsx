@@ -21,6 +21,7 @@ import { usePlaybackStore } from '@/shared/state/playbackStore';
 import { useAuthStore } from '@/shared/state/authStore';
 import type { CrowdFrameObservation, ZoneReading, FrameQuality } from '@/shared/types/domain';
 import { LanguageProvider, useLanguage } from '@/shared/i18n/LanguageContext';
+import { authFetch } from '@/shared/api/authFetch';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -146,7 +147,7 @@ const AppContent: React.FC = () => {
 
   const refreshZoneSets = useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/zone-sets?t=${Date.now()}`);
+      const res = await authFetch(`/api/v1/zone-sets?t=${Date.now()}`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
@@ -171,7 +172,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     // 1. Fetch real sessions from SQLite backend
-    fetch('/api/v1/sessions')
+    authFetch('/api/v1/sessions')
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (data && data.length > 0) {
@@ -207,7 +208,7 @@ const AppContent: React.FC = () => {
       .catch((err) => console.log('Error fetching sessions:', err));
 
     // 2. Fetch real media assets from backend
-    fetch('/api/v1/media')
+    authFetch('/api/v1/media')
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (data && data.length > 0) {
@@ -236,7 +237,7 @@ const AppContent: React.FC = () => {
     refreshZoneSets();
 
     // 4. Fetch real model profile
-    fetch('/api/v1/model/profile')
+    authFetch('/api/v1/model/profile')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) {
@@ -277,7 +278,7 @@ const AppContent: React.FC = () => {
   const handleUploadMedia = async (file: File): Promise<MediaCatalogItem> => {
     const localBlobUrl = URL.createObjectURL(file);
     try {
-      const res = await fetch(`/api/v1/media/upload?filename=${encodeURIComponent(file.name)}`, {
+      const res = await authFetch(`/api/v1/media/upload?filename=${encodeURIComponent(file.name)}`, {
         method: 'POST',
         body: file,
       });
@@ -326,7 +327,7 @@ const AppContent: React.FC = () => {
   const fetchSessionDataset = useCallback(async (sessionId: string) => {
     if (!sessionId) return null;
     try {
-      const res = await fetch(`/api/v1/sessions/${sessionId}/dataset?t=${Date.now()}`);
+      const res = await authFetch(`/api/v1/sessions/${sessionId}/dataset?t=${Date.now()}`);
       if (res.ok) {
         const raw = await res.json();
         const data = normalizeDataset(raw);
@@ -457,14 +458,14 @@ const AppContent: React.FC = () => {
 
   const handleDeleteSession = async (id: string) => {
     try {
-      const res = await fetch(`/api/v1/sessions/${id}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/v1/sessions/${id}`, { method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || 'Không thể xóa phiên phân tích');
       }
       setSessions((prev) => prev.filter((s) => s.id !== id));
       // Đồng bộ lại danh sách phiên từ backend
-      const refreshRes = await fetch('/api/v1/sessions');
+      const refreshRes = await authFetch('/api/v1/sessions');
       if (refreshRes.ok) {
         const data = await refreshRes.json();
         setSessions(data);
@@ -487,7 +488,7 @@ const AppContent: React.FC = () => {
     useSynthetic: boolean;
   }) => {
     try {
-      const res = await fetch('/api/v1/sessions', {
+      const res = await authFetch('/api/v1/sessions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -978,7 +979,7 @@ const AppContent: React.FC = () => {
   // Real Operator Notes: fetch from SQLite backend for current session
   useEffect(() => {
     if (!currentSession?.id) return;
-    fetch(`/api/v1/sessions/${currentSession.id}/notes`)
+    authFetch(`/api/v1/sessions/${currentSession.id}/notes`)
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (Array.isArray(data)) {
@@ -998,7 +999,7 @@ const AppContent: React.FC = () => {
   const handleAddSessionNote = async (text: string, mediaTime: number) => {
     if (!currentSession?.id) return;
     try {
-      const res = await fetch(`/api/v1/sessions/${currentSession.id}/notes`, {
+      const res = await authFetch(`/api/v1/sessions/${currentSession.id}/notes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ media_time_s: mediaTime, text, author: 'operator' }),
@@ -1021,7 +1022,7 @@ const AppContent: React.FC = () => {
   const handleDeleteSessionNote = async (noteId: string) => {
     if (!currentSession?.id) return;
     try {
-      const res = await fetch(`/api/v1/sessions/${currentSession.id}/notes/${noteId}`, {
+      const res = await authFetch(`/api/v1/sessions/${currentSession.id}/notes/${noteId}`, {
         method: 'DELETE',
       });
       if (res.ok || res.status === 204) {
@@ -1335,13 +1336,13 @@ const AppContent: React.FC = () => {
                       })),
                     };
 
-                    const res = await fetch(`/api/v1/zone-sets/${zoneSetId}/versions`, {
+                    const res = await authFetch(`/api/v1/zone-sets/${zoneSetId}/versions`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify(payload),
                     });
                     if (res.status === 404) {
-                      await fetch('/api/v1/zone-sets', {
+                      await authFetch('/api/v1/zone-sets', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
