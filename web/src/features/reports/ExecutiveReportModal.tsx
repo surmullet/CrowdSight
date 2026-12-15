@@ -586,27 +586,47 @@ export const ExecutiveReportModal: React.FC<ExecutiveReportModalProps> = ({
                       );
                     })}
 
-                    {/* Zone trend lines */}
+                    {/* Zone trend lines.
+                        A missing count is a GAP in the line, never a drop to
+                        zero: plotting it at y=0 would look identical to a
+                        genuinely observed empty zone. Contiguous runs of
+                        usable counts are drawn as separate polylines. */}
                     {reportData.zoneSummaries.map((zs) => {
-                      const points = reportData.timelineRows.map((row) => {
-                        const x = padding.left + (row.time / duration) * chartW;
-                        const count = row.zoneCounts[zs.zoneId] ?? 0;
-                        const y = padding.top + chartH * (1 - count / maxVal);
-                        return `${x},${y}`;
-                      });
+                      const segments: string[][] = [];
+                      let current: string[] = [];
 
-                      if (points.length < 2) return null;
+                      reportData.timelineRows.forEach((row) => {
+                        const count = row.zoneCounts[zs.zoneId];
+                        if (count === null || count === undefined) {
+                          if (current.length > 0) {
+                            segments.push(current);
+                            current = [];
+                          }
+                          return;
+                        }
+                        const x = padding.left + (row.time / duration) * chartW;
+                        const y = padding.top + chartH * (1 - count / maxVal);
+                        current.push(`${x},${y}`);
+                      });
+                      if (current.length > 0) segments.push(current);
+
+                      const drawable = segments.filter((s) => s.length >= 2);
+                      if (drawable.length === 0) return null;
 
                       return (
-                        <polyline
-                          key={zs.zoneId}
-                          fill="none"
-                          stroke={zs.color}
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          points={points.join(' ')}
-                        />
+                        <g key={zs.zoneId}>
+                          {drawable.map((seg, i) => (
+                            <polyline
+                              key={`${zs.zoneId}-seg-${i}`}
+                              fill="none"
+                              stroke={zs.color}
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              points={seg.join(' ')}
+                            />
+                          ))}
+                        </g>
                       );
                     })}
 

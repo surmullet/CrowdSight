@@ -42,8 +42,11 @@ export interface SessionReportData {
   timelineRows: Array<{
     time: number;
     timeFormatted: string;
-    zoneCounts: Record<string, number>;
-    totalRawCount: number;
+    // null means "no usable evidence for this zone at this time" (UNKNOWN/
+    // STALE/not fully observed). It must never be rendered or exported as 0.
+    zoneCounts: Record<string, number | null>;
+    // null when no zone had a usable count at this time.
+    totalRawCount: number | null;
     quality: string;
   }>;
 }
@@ -184,14 +187,17 @@ export function computeSessionReportData(
   const sortedTimes = Array.from(sampleTimes).sort((a, b) => a - b);
 
   const timelineRows = sortedTimes.map((t) => {
-    const zoneCounts: Record<string, number> = {};
-    let totalRaw = 0;
+    const zoneCounts: Record<string, number | null> = {};
+    let totalRaw: number | null = null;
 
     zoneTrends.forEach((zt) => {
       const found = zt.points.find((p) => p.time === t);
-      const val = found?.count ?? 0;
+      // A missing point, or an explicit null, is missing evidence - not zero.
+      const val = found?.count ?? null;
       zoneCounts[zt.zoneId] = val;
-      totalRaw += val;
+      if (val !== null) {
+        totalRaw = (totalRaw ?? 0) + val;
+      }
     });
 
     const matchingQuality = qualityIntervals.find((qi) => t >= qi.startTime && t <= qi.endTime)?.quality || 'VALID';
@@ -297,8 +303,10 @@ export function generateSessionWorkbook(reportData: SessionReportData): XLSX.Wor
   const tsRows = reportData.timelineRows.map((tr) => [
     tr.time,
     tr.timeFormatted,
-    ...reportData.zones.map((z) => tr.zoneCounts[z.zone_id] ?? 0),
-    tr.totalRawCount,
+    // Empty string, never 0, so a spreadsheet reader cannot mistake missing
+    // evidence for an observed zero.
+    ...reportData.zones.map((z) => tr.zoneCounts[z.zone_id] ?? ''),
+    tr.totalRawCount ?? '',
     tr.quality,
   ]);
   const wsTimeline = XLSX.utils.aoa_to_sheet([tsHeader, ...tsRows]);

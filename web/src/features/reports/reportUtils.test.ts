@@ -124,3 +124,53 @@ describe('reportUtils', () => {
     expect(wsTimeline).toBeDefined();
   });
 });
+
+describe('reportUtils gap handling (zero-for-unknown)', () => {
+  const gapTrends: ZoneTrendLine[] = [
+    {
+      zoneId: 'zone-a',
+      name: 'Khu vực A',
+      color: '#0072B2',
+      points: [
+        { time: 0, count: 5 },
+        { time: 1, count: null }, // UNKNOWN/STALE gap - NOT a zero
+        { time: 2, count: 7 },
+      ],
+    },
+  ];
+
+  const gapQuality: QualityInterval[] = [
+    { startTime: 0, endTime: 0.9, quality: 'VALID' },
+    { startTime: 1, endTime: 1.9, quality: 'UNKNOWN' },
+    { startTime: 2, endTime: 3, quality: 'VALID' },
+  ];
+
+  it('does not convert a missing count into a zero in timeline rows', () => {
+    const report = computeSessionReportData(
+      mockSession,
+      [{ zone_id: 'zone-a', name: 'Khu vực A', color: '#0072B2' }],
+      gapTrends,
+      gapQuality,
+      [] as NoteMarker[]
+    );
+
+    const gapRow = report.timelineRows.find((r) => r.time === 1);
+    expect(gapRow).toBeDefined();
+    // A gap must stay unavailable, never be reported as 0 visible people.
+    expect(gapRow!.zoneCounts['zone-a']).not.toBe(0);
+    expect(gapRow!.zoneCounts['zone-a']).toBeNull();
+  });
+
+  it('excludes gaps from the row total rather than summing them as zero', () => {
+    const report = computeSessionReportData(
+      mockSession,
+      [{ zone_id: 'zone-a', name: 'Khu vực A', color: '#0072B2' }],
+      gapTrends,
+      gapQuality,
+      [] as NoteMarker[]
+    );
+
+    const gapRow = report.timelineRows.find((r) => r.time === 1)!;
+    expect(gapRow.totalRawCount).toBeNull();
+  });
+});
