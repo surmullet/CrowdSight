@@ -1,6 +1,6 @@
 # Revive CrowdSight: green CI, security fixes, test coverage, AI workspace
 
-Brings the build back to green, closes a critical unauthenticated-deletion hole, fixes eight real bugs with tests written first, and sets the repo up so AI agents can work in it safely.
+Brings the build back to green, closes a critical unauthenticated-deletion hole, fixes 13 real bugs with tests written first, adds README screenshots, and sets the repo up so AI agents can work in it safely.
 
 Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify.sh --full` → **all 8 stages green**.
 
@@ -12,9 +12,9 @@ Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify
 | Ruff | PASS | PASS |
 | **Mypy strict** | **FAIL**: 6 errors | **PASS**: 0 errors |
 | Semantic lint | PASS | PASS |
-| **Backend tests** | **FAIL to collect**: `No module named 'jwt'` | **PASS**: 320 tests |
+| **Backend tests** | **FAIL to collect**: `No module named 'jwt'` | **PASS**: 329 tests |
 | **Coverage ≥85%** | **FAIL**: 80.29% | **PASS**: **88.2%** |
-| tsc + Vitest | PASS: 14 files / 38 tests | PASS: 15 files / **61 tests** |
+| tsc + Vitest | PASS: 14 files / 38 tests | PASS: 15 files / **65 tests** |
 | Web build | PASS | PASS |
 
 **4 of 8 gates failed on a fresh clone. All 8 now pass.**
@@ -35,6 +35,9 @@ Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify
 | **F-01** (Critical) | 29 of 34 routes needed no token. An anonymous `DELETE /api/v1/sessions/{id}` returned 200 and destroyed a session with full cascade (reproduced). | Auth attached at each `include_router` mount point, so new routes are **guarded by default**. Writes also need ADMIN/OPERATOR. |
 | **F-02** (High) | Committed fallback JWT secret `...-2026-prod`: anyone with repo access could mint admin tokens. | No default. Startup fails in production/staging without `CROWDSIGHT_JWT_SECRET`; keys under 32 bytes are rejected. |
 | **F-03** (High) | `allow_origins=["*"]` with credentials. | Explicit origins, configurable via `CROWDSIGHT_CORS_ORIGINS`. |
+| **F-08** (Medium) | Uploads had no size limit. | 413 when over the cap, checked early and while streaming; `CROWDSIGHT_MAX_UPLOAD_BYTES`. |
+| **F-09** (Low) | Upload errors echoed exception text with server paths. | Logged on the server; clients get a generic message. |
+| **F-14** (Low) | The stored hash chose the pbkdf2 digest and iteration count, so md5 or 1 iteration was accepted. | sha256 pinned, minimum 100,000 iterations. |
 
 `tests/unit/test_route_authorization.py` (77 tests) enumerates the **live** route table and fails on any unguarded route, so F-01 cannot silently regress. **66 of them failed before the fix.**
 
@@ -51,7 +54,8 @@ The regenerated OpenAPI diff is **purely additive**: an `Authorization` paramete
 | **Trend chart plotted gaps at y=0** (`ExecutiveReportModal.tsx`) | This looked exactly like a genuinely empty zone. Gaps now break the line. |
 | **Infinite render loop** (`ReviewWorkspace.tsx`) | `initialNotes = []` created a new array identity on every render, so `useEffect([initialNotes])` re-rendered without end. It blocked the event loop so hard that Vitest could not honour `--testTimeout`. |
 | **Crash-recovery audit** (`jobs/runner.py`) | `previous_status` was read *after* the overwrite, so every recovery logged `FAILED`. |
-| **F-01, F-02, F-03** | Above. |
+| **Model status provenance** (F-15) | The profile SHA-256 slot showed the checkpoint hash; the page claimed "CUDA ACTIVE · RTX 4050" with nothing detecting a GPU, and hardcoded a 0.25 threshold while the server reports 0.18. Now uses real, distinct hashes and server values. |
+| **Security** | F-01, F-02, F-03, F-08, F-09, F-14 above. |
 
 All three zero-for-unknown bugs lived in `any`-typed code that bypassed the `ZoneReading` discriminated union, the one type designed to make that mistake impossible. See [`docs/DESIGN_DECISIONS.md`](../DESIGN_DECISIONS.md) #1.
 
@@ -66,7 +70,7 @@ All three zero-for-unknown bugs lived in `any`-typed code that bypassed the `Zon
 - **CI runs the same verify script** as local runs and the Stop hook.
 - `utcnow()` was replaced with `datetime.now(timezone.utc)`. The suite is now free of deprecation warnings.
 
-## Tests added: 93 → 320 backend, 38 → 61 frontend
+## Tests added: 93 → 329 backend, 38 → 65 frontend
 
 These were prioritised by risk, not by which lines were easiest to cover. They cover path traversal (6 encodings), range streaming, the frame quality-state rules, the job lifecycle and crash recovery, retention cascade, Postgres URL normalisation (with no driver needed), token and RBAC denial, live route-table authorization, 11 Hypothesis invariants, and the `ReviewWorkspace` safety behaviour.
 
@@ -75,13 +79,14 @@ These were prioritised by risk, not by which lines were easiest to cover. They c
 All critical and high findings are closed. Remaining items (full repro steps in [`FINDINGS.md`](FINDINGS.md)):
 
 1. **[MEDIUM] F-12: Shared zone boundaries double-count.** A person standing exactly on an edge between adjacent zones is counted in **both**. **This needs a product decision** on the tie-break rule, because every option changes what a count means at a boundary. It is pinned as a characterization test, not changed.
-2. **[MEDIUM]** F-08: no upload size cap. F-07: predictable seeded dev credentials. F-10: the client re-derives counts.
-3. **[LOW]** F-09: error details expose server paths. F-11: timeline tooltip gap handling has not been audited. F-14: the pbkdf2 digest is not pinned.
+2. **[MEDIUM]** F-07: predictable seeded dev credentials (deployment policy). F-10: the client re-derives counts (belongs with the `App.tsx` refactor).
+3. **[LOW]** F-11: timeline tooltip gap handling has not been audited.
 
 Also worth knowing:
 - Added **`python-dotenv`** as a `service` dependency (needed for mypy strict).
 - **Un-ignored `/AGENTS.md`**, which `.gitignore` treated as a private prompt. It has to be committed to work as the shared agent contract.
 - Added `.mailmap` to merge duplicate contributor identities.
+- Added 7 README screenshots and `web/scripts/capture-screenshots.mjs`, which regenerates them from the running app.
 - [`REFACTOR_PLAN.md`](REFACTOR_PLAN.md) is a **proposal only** and has not been carried out.
 
 ## AI workspace
@@ -106,11 +111,11 @@ $ bash scripts/ai/verify.sh --full
 --- PASS: Mypy (strict)
 --- PASS: Semantic lint
 Required test coverage of 85% reached. Total coverage: 88.2%
-320 passed
+329 passed
 --- PASS: Pytest + coverage gate
 --- PASS: Frontend install (frozen lockfile)
  Test Files  15 passed (15)
-      Tests  61 passed (61)
+      Tests  65 passed (65)
 --- PASS: Frontend check (tsc + vitest)
 --- PASS: Frontend build
 RESULT: PASS - all stages green

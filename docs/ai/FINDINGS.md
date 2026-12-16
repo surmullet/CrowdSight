@@ -12,13 +12,15 @@ Phase 5 bug hunt. Three review passes over the whole repo — security, contract
 |---|---:|---:|---:|
 | Critical | 0 | 1 | 1 |
 | High | 0 | 5 | 5 |
-| Medium | 4 | 1 | 5 |
-| Low | 3 | 0 | 3 |
-| **Total** | **7** | **7** | **14** |
+| Medium | 3 | 2 | 5 |
+| Low | 1 | 2 | 3 |
+| **Total** | **4** | **10** | **14** |
+
+Plus one finding added after this triage and already fixed: model status showed duplicated and fabricated provenance (`6c62a43`, see below).
 
 Fixed: F-01, F-02, F-03 (security, commit `015458b`), F-04, F-05, F-06 (zero-for-unknown class) and F-13. Earlier phases fixed three more (job audit status, `ReviewWorkspace` render loop, `utcnow`).
 
-**All critical and high findings are closed.** Top remaining: F-12 (needs a product decision), F-08 (upload size cap), F-07 (default credentials).
+**All critical and high findings are closed.** Remaining: F-12 (needs a product decision), F-07 (default credentials, a deployment policy), F-10 (client-side count re-derivation, overlaps the `App.tsx` refactor) and F-11 (tooltip audit).
 
 ---
 
@@ -81,18 +83,18 @@ Fixed: F-01, F-02, F-03 (security, commit `015458b`), F-04, F-05, F-06 (zero-for
 - **Issue:** Seeds `admin`/`admin123`, `operator`/`operator123`, `viewer`/`viewer123` whenever the users table is empty, with no forced rotation.
 - **Suggested fix:** Seed only in development, or force a password change on first login.
 
-### [MEDIUM] F-08 — Upload has no size limit
+### [MEDIUM] F-08 — Upload has no size limit  ✅ FIXED
 
 - **Location:** `src/crowdsight/service/api/routers/media.py:59-78`
-- **Status:** Confirmed (static). Open.
+- **Status:** Confirmed, then fixed (`c1c6ae3`). 413 on an oversized `Content-Length` and while streaming; partial files removed; `CROWDSIGHT_MAX_UPLOAD_BYTES` (default 2 GiB).
 - **Issue:** `async for chunk in request.stream()` writes to disk with no cap on total bytes and no `Content-Length` check. With F-01, an unauthenticated client can fill the disk.
 - **Positive:** Extension allow-list and `Path(filename).name` sanitisation are correct and tested (`test_media_router.py`), and a failed upload is cleaned up.
 - **Suggested fix:** Enforce a configurable byte ceiling while streaming and abort past it.
 
-### [LOW] F-09 — Error details leak server paths
+### [LOW] F-09 — Error details leak server paths  ✅ FIXED
 
 - **Location:** `src/crowdsight/service/api/routers/media.py:72`, `:80`
-- **Status:** Confirmed (static). Open.
+- **Status:** Confirmed, then fixed (`c1c6ae3`). Details are logged on the server; clients get a generic message.
 - **Issue:** `detail=f"Lỗi khi ghi tệp video lên máy chủ: {exc}"` returns raw exception text, which can include absolute server paths.
 - **Suggested fix:** Log the detail server-side; return a generic message.
 
@@ -161,10 +163,10 @@ Fixed: F-01, F-02, F-03 (security, commit `015458b`), F-04, F-05, F-06 (zero-for
 - **Pinned by:** `tests/property/test_domain_invariants.py::test_shared_boundary_anchor_is_double_counted` (characterization, not approval). The conservation property asserts `>=` rather than `==` with a comment pointing here.
 - **Decision needed:** Which tie-breaking rule, if any?
 
-### [LOW] F-14 — `verify_password` accepts any digest algorithm from the stored hash
+### [LOW] F-14 — `verify_password` accepts any digest algorithm from the stored hash  ✅ FIXED
 
 - **Location:** `src/crowdsight/service/auth/security.py:39-55`
-- **Status:** Confirmed (static). Open.
+- **Status:** Confirmed, then fixed (`c1c6ae3`). Digest pinned to sha256, and a minimum of 100,000 iterations enforced; testing showed a tampered row could also set iterations to 1.
 - **Issue:** The algorithm is parsed out of the stored hash (`prefix, algo, iters_str`) and passed to `hashlib.pbkdf2_hmac` unchecked. Only `prefix == "pbkdf2"` is validated, so a tampered row could force a weak digest. Not remotely exploitable without DB write access.
 - **Positive:** `hmac.compare_digest` is used, per-password salts are confirmed, and malformed hashes fail closed (tested).
 - **Suggested fix:** Pin `algo` to `sha256`.
@@ -196,10 +198,19 @@ Two contract strengths worth recording, both verified by test:
 |---|---|---|---|
 | F-12 | Medium | Zone-boundary double-count tie-break | **Product decision** |
 | F-07 | Medium | Default credentials | Deployment policy |
-| F-08 | Medium | Upload size cap | Straightforward |
 | F-10 | Medium | Client-side count re-derivation | Refactor, overlaps `App.tsx` split |
-| F-09 | Low | Error detail leakage | Straightforward |
 | F-11 | Low | Audit timeline tooltip gap handling | Test pass |
-| F-14 | Low | Pin pbkdf2 digest | Straightforward |
 
-F-01, F-02 and F-03 were fixed after the maintainer approved the API behaviour change. F-08 remains a straightforward follow-up.
+F-01, F-02, F-03, F-08, F-09 and F-14 are fixed. What remains needs a product or deployment decision, or belongs with the refactor.
+
+---
+
+## Found after triage
+
+### [HIGH] F-15 — Model status showed duplicated and fabricated provenance  ✅ FIXED
+
+- **Location:** `web/src/App.tsx:246`, `web/src/features/model/ModelStatusPage.tsx`, `src/crowdsight/service/api/routers/model.py`
+- **Status:** Found while capturing README screenshots, then fixed (`6c62a43`).
+- **Issue:** `/model/profile` returned no profile hash, so the UI put the checkpoint hash in the "profile SHA-256" slot as well, showing one value twice. The page also showed a hardcoded "CUDA ACTIVE · RTX 4050 · FP16" banner (nothing detects a device), a hardcoded 0.25 threshold (the server reports 0.18), and invented default hashes, including `e3b0c442…`, the SHA-256 of an empty string.
+- **Why it matters:** Accurate provenance is a domain rule, and this page is where operators check it.
+- **Fix:** The endpoint returns the real SHA-256 of the loaded profile YAML; the threshold comes from the server; the banner is removed; missing values render as unavailable. 8 tests, all failing before the fix.
