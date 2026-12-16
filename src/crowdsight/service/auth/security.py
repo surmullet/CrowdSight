@@ -24,6 +24,7 @@ from crowdsight.service.storage.models import UserRecord
 JWT_ALGORITHM = "HS256"
 DEFAULT_TOKEN_EXPIRE_HOURS = 24
 MIN_SECRET_BYTES = 32  # RFC 7518 section 3.2 for HS256
+MIN_PBKDF2_ITERATIONS = 100_000  # matches get_password_hash
 
 _DEV_SECRET = "insecure-development-only-do-not-deploy-" + "0" * 24
 
@@ -76,9 +77,14 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
             return False
         header, salt_hex, hash_hex = parts
         prefix, algo, iters_str = header.split(":")
-        if prefix != "pbkdf2":
+        # Pin both the digest and a minimum work factor. Taking either from the
+        # stored row would let a tampered record downgrade verification to
+        # md5/sha1 or to a single iteration.
+        if prefix != "pbkdf2" or algo != "sha256":
             return False
         iterations = int(iters_str)
+        if iterations < MIN_PBKDF2_ITERATIONS:
+            return False
         salt = bytes.fromhex(salt_hex)
         expected_hash = bytes.fromhex(hash_hex)
         candidate_hash = hashlib.pbkdf2_hmac(algo, plain_password.encode("utf-8"), salt, iterations)

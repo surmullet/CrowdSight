@@ -446,3 +446,28 @@ def test_cors_does_not_allow_wildcard_origin() -> None:
     assert "*" not in origins, "wildcard origin must not be combined with credentials"
     assert all(o.startswith(("http://localhost", "http://127.0.0.1")) for o in origins)
     assert cors[0].kwargs.get("allow_headers") == ["Authorization", "Content-Type"]
+
+
+def test_verify_password_rejects_weak_digest_in_stored_hash() -> None:
+    """F-14: the digest must be pinned, not read from the stored row.
+
+    A tampered row naming md5 (or sha1) must fail verification even when the
+    derived bytes genuinely match under that weaker digest.
+    """
+    import hashlib
+
+    salt = b"0123456789abcdef"
+    for weak in ("md5", "sha1"):
+        derived = hashlib.pbkdf2_hmac(weak, b"secret", salt, 1000)
+        forged = f"pbkdf2:{weak}:1000${salt.hex()}${derived.hex()}"
+        assert verify_password("secret", forged) is False, weak
+
+
+def test_verify_password_rejects_too_few_iterations() -> None:
+    """A tampered iteration count must not downgrade the work factor."""
+    import hashlib
+
+    salt = b"0123456789abcdef"
+    derived = hashlib.pbkdf2_hmac("sha256", b"secret", salt, 1)
+    forged = f"pbkdf2:sha256:1${salt.hex()}${derived.hex()}"
+    assert verify_password("secret", forged) is False

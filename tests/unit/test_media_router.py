@@ -361,3 +361,58 @@ def test_upload_registers_valid_video(
     assert body["display_name"] == "Uploaded"
     assert len(body["sha256"]) == 64
     assert (media_dir / "upload_me.mp4").is_file()
+
+
+# --- Upload limits and error hygiene (findings F-08, F-09) -------------------
+
+
+def test_upload_rejects_body_over_size_limit(
+    media_context: tuple[TestClient, str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F-08: an unbounded upload could fill the disk. Over the cap -> 413."""
+    monkeypatch.setenv("CROWDSIGHT_MAX_UPLOAD_BYTES", "1024")
+    client, _, media_dir = media_context
+
+    resp = client.post(
+        "/api/v1/media/upload", params={"filename": "huge.mp4"}, content=b"x" * 4096
+    )
+
+    assert resp.status_code == 413, resp.status_code
+    assert not (media_dir / "huge.mp4").exists(), "partial upload must be removed"
+
+
+def test_upload_rejects_oversized_content_length_before_reading(
+    media_context: tuple[TestClient, str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A declared Content-Length over the cap is refused without streaming."""
+    monkeypatch.setenv("CROWDSIGHT_MAX_UPLOAD_BYTES", "1024")
+    client, _, media_dir = media_context
+
+    resp = client.post(
+        "/api/v1/media/upload",
+        params={"filename": "declared.mp4"},
+        content=b"x" * 2048,
+        headers={"Content-Length": "2048"},
+    )
+
+    assert resp.status_code == 413
+    assert not (media_dir / "declared.mp4").exists()
+
+
+def test_upload_error_does_not_leak_server_paths(
+    media_context: tuple[TestClient, str, Path],
+) -> None:
+    """F-09: error details must not echo exception text with absolute paths."""
+    client, _, media_dir = media_context
+
+    resp = client.post(
+        "/api/v1/media/upload",
+        params={"filename": "corrupt.mp4"},
+        content=b"\x00 definitely not a video",
+    )
+
+    assert resp.status_code == 400
+    detail = resp.text
+    assert str(media_dir) not in detail
+    assert str(media_dir.resolve()) not in detail
+    assert "Cannot open video file" not in detail, "raw exception text leaked"
