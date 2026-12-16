@@ -1,6 +1,6 @@
-# Revive CrowdSight and set up an AI workspace
+# Revive CrowdSight: green CI, security fixes, test coverage, AI workspace
 
-Brings the build back to green, adds meaningful test coverage, fixes five real bugs, and sets the repo up so AI agents can work in it safely.
+Brings the build back to green, closes a critical unauthenticated-deletion hole, fixes eight real bugs with tests written first, and sets the repo up so AI agents can work in it safely.
 
 Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify.sh --full` → **all 8 stages green**.
 
@@ -10,16 +10,14 @@ Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify
 |---|---|---|
 | Forbidden binaries | PASS | PASS |
 | Ruff | PASS | PASS |
-| **Mypy strict** | **FAIL** — 6 errors | **PASS** — 0 errors |
+| **Mypy strict** | **FAIL**: 6 errors | **PASS**: 0 errors |
 | Semantic lint | PASS | PASS |
-| **Backend tests** | **FAIL to collect** — `No module named 'jwt'` | **PASS** — 239 tests |
-| **Coverage ≥85%** | **FAIL** — 80.29% | **PASS** — **88.07%** |
-| tsc + Vitest | PASS — 14 files / 38 tests | PASS — 15 files / **61 tests** |
+| **Backend tests** | **FAIL to collect**: `No module named 'jwt'` | **PASS**: 320 tests |
+| **Coverage ≥85%** | **FAIL**: 80.29% | **PASS**: **88.2%** |
+| tsc + Vitest | PASS: 14 files / 38 tests | PASS: 15 files / **61 tests** |
 | Web build | PASS | PASS |
 
 **4 of 8 gates failed on a fresh clone. All 8 now pass.**
-
-Coverage on the modules that mattered:
 
 | Module | Before | After |
 |---|---:|---:|
@@ -29,86 +27,75 @@ Coverage on the modules that mattered:
 | `jobs/runner.py` | 64% | 91% |
 | `storage/retention.py` | 67% | 92% |
 | `api/routers/auth.py` | 72% | 95% |
-| `storage/database.py` | 66% | 77% |
 
-## What changed
+## Security: one critical and two high findings closed
 
-### Build and CI (audited items 1, 2, 3, 5, 6, 7)
+| Finding | Before | After |
+|---|---|---|
+| **F-01** (Critical) | 29 of 34 routes needed no token. An anonymous `DELETE /api/v1/sessions/{id}` returned 200 and destroyed a session with full cascade (reproduced). | Auth attached at each `include_router` mount point, so new routes are **guarded by default**. Writes also need ADMIN/OPERATOR. |
+| **F-02** (High) | Committed fallback JWT secret `...-2026-prod`: anyone with repo access could mint admin tokens. | No default. Startup fails in production/staging without `CROWDSIGHT_JWT_SECRET`; keys under 32 bytes are rejected. |
+| **F-03** (High) | `allow_origins=["*"]` with credentials. | Explicit origins, configurable via `CROWDSIGHT_CORS_ORIGINS`. |
 
-- **Dependencies declared** in `pyproject.toml` as `service` / `ml` / `dev` extras, derived from actual imports in `src/`. CI and the Dockerfile now both install via `pip install -e ".[service,dev]"`, so the hand-written lists can no longer drift.
-  - Added the missing **PyJWT** (the cause of all 5 collection errors) and **python-dotenv** (imported in a guarded `try/except`, previously present only transitively via `pydantic-settings`; without it mypy strict fails).
-  - Dropped `pydantic-settings`, `structlog`, `anyio` — none are imported anywhere.
-  - Settled on **`httpx2`**: Starlette 1.10's TestClient requires it and deprecates plain `httpx`.
-  - **The Dockerfile was also missing PyJWT**, which would have crashed at import in production.
-- **One pnpm version** via `packageManager` in `web/package.json`, consumed by corepack (Dockerfile) and `pnpm/action-setup` (CI). Both `|| pnpm install` fallbacks removed so lockfile drift fails loudly.
-- **Cross-platform Makefile** — detects `OS=Windows_NT` and delegates to the verify scripts. `make openapi` now calls `scripts/export_openapi.py`; the previous inline command emitted different JSON formatting and would have corrupted the snapshot.
-- **CI calls the same verify script** as local and the Stop hook, so the three cannot diverge.
-- `utcnow()` → `datetime.now(timezone.utc)` (`timezone.utc`, not `datetime.UTC`, because the project supports 3.10). With `asyncio_default_fixture_loop_scope` set, **the suite is now warning-free**.
+`tests/unit/test_route_authorization.py` (77 tests) enumerates the **live** route table and fails on any unguarded route, so F-01 cannot silently regress. **66 of them failed before the fix.**
 
-### Bugs fixed — five, each with a test written first
+The order mattered: the frontend made 20 raw `fetch()` calls with no `Authorization` header, so enforcing server-side first would have broken the UI. Tokens were plumbed through the client first (`8eca18e`) as a no-op, then enforcement landed (`015458b`), so every commit stays green.
+
+The regenerated OpenAPI diff is **purely additive**: an `Authorization` parameter on 32 routes, with zero path, schema, or `operationId` changes (checked explicitly).
+
+## Bugs fixed, each with a test written first
 
 | Bug | Impact |
 |---|---|
-| **STALE rendered as zero** (`App.tsx`) | `STALE` was missing from the reading allow-list, so a stale zone — which the backend emits with `visible_count=null` — displayed as an observed **0**. The exact failure the domain rules forbid. Now fails closed. |
-| **Report gaps became zeros** (`reportUtils.ts`) | `count ?? 0` turned a documented null gap into `0`, summed it into the total, and exported it to XLSX. Now `number \| null`, excluded from totals, empty cells on export. |
-| **Trend chart plotted gaps at y=0** (`ExecutiveReportModal.tsx`) | Visually identical to a genuinely empty zone. Gaps now break the line into segments. |
-| **Infinite render loop** (`ReviewWorkspace.tsx`) | `initialNotes = []` gave a new identity each render, so `useEffect([initialNotes])` re-rendered unboundedly. Blocked the event loop so hard Vitest couldn't honour `--testTimeout`. |
-| **Crash-recovery audit** (`jobs/runner.py`) | `previous_status` was read *after* the overwrite, so every recovery logged `FAILED` — impossible to tell a job that died mid-run from one that died cancelling. |
+| **STALE rendered as zero** (`App.tsx`) | `STALE` was missing from the status allow-list, so a stale zone, which the API sends with `visible_count=null`, showed as an observed **0**. Now fails closed. |
+| **Report gaps became zeros** (`reportUtils.ts`) | `count ?? 0` turned a documented null gap into `0`, summed it into totals, and exported it to XLSX. Now `number \| null`, excluded from totals, empty cells on export. |
+| **Trend chart plotted gaps at y=0** (`ExecutiveReportModal.tsx`) | This looked exactly like a genuinely empty zone. Gaps now break the line. |
+| **Infinite render loop** (`ReviewWorkspace.tsx`) | `initialNotes = []` created a new array identity on every render, so `useEffect([initialNotes])` re-rendered without end. It blocked the event loop so hard that Vitest could not honour `--testTimeout`. |
+| **Crash-recovery audit** (`jobs/runner.py`) | `previous_status` was read *after* the overwrite, so every recovery logged `FAILED`. |
+| **F-01, F-02, F-03** | Above. |
 
-### Tests added (93 → 239 backend, 38 → 61 frontend)
+All three zero-for-unknown bugs lived in `any`-typed code that bypassed the `ZoneReading` discriminated union, the one type designed to make that mistake impossible. See [`docs/DESIGN_DECISIONS.md`](../DESIGN_DECISIONS.md) #1.
 
-Prioritised by risk, not by easy lines:
+## Build and CI (audited items 1, 2, 3, 5, 6, 7)
 
-- `test_video_proxy.py` — ffmpeg/cv2 patched, so no ffmpeg or real video needed. Duration-drift rejection, timeout, capture release.
-- `test_media_router.py` — path traversal across 6 encodings, server-managed-reference rule, range/streaming (`206`/`416`/clamping), upload sanitisation.
-- `test_frames_router_quality.py` — the core safety rules: UNKNOWN/STALE never yield zero, genuine zeros survive, PARTIAL counts only fully observed zones.
-- `test_job_lifecycle.py` — create → progress → complete/cancel/fail, recovery, `CHECKPOINT_HASH_MISMATCH` reaching the job record.
-- `test_retention_and_database.py` — expiry/cascade/audit; Postgres URL normalisation with `create_engine` stubbed, so **no driver or server is needed**.
-- `test_auth_denial_paths.py` — expired/forged/`alg=none` tokens, RBAC denial. Confirms a forged `role` claim in a validly signed token is still denied.
-- `tests/property/test_domain_invariants.py` — 11 Hypothesis properties on conservation and geometry.
+- **Dependencies are declared** in `pyproject.toml` as `service` / `ml` / `dev` extras, derived from real imports. CI and Docker both use `pip install -e ".[service,dev]"`.
+  - Added the missing **PyJWT** (the cause of all 5 collection errors) and **python-dotenv** (previously present only transitively).
+  - Removed `pydantic-settings`, `structlog`, and `anyio`, which are never imported. Settled on **`httpx2`**.
+  - The **Dockerfile was also missing PyJWT**, which would have crashed at import in production.
+- **One pnpm version**, set by `packageManager`. Both `|| pnpm install` fallbacks are gone, so lockfile drift fails loudly.
+- **The Makefile now works cross-platform** and calls the verify scripts. `make openapi` now uses `scripts/export_openapi.py`; the old inline command formatted JSON differently and would have corrupted the snapshot.
+- **CI runs the same verify script** as local runs and the Stop hook.
+- `utcnow()` was replaced with `datetime.now(timezone.utc)`. The suite is now free of deprecation warnings.
 
-### AI workspace
+## Tests added: 93 → 320 backend, 38 → 61 frontend
 
-`AGENTS.md` (single source of truth) + `CLAUDE.md` + `web/AGENTS.md`, **7 skills**, **9 subagents**, **5 hooks**, `.mcp.json`, and `scripts/ai/{verify.sh,verify.ps1,changed_scope.py}`.
+These were prioritised by risk, not by which lines were easiest to cover. They cover path traversal (6 encodings), range streaming, the frame quality-state rules, the job lifecycle and crash recovery, retention cascade, Postgres URL normalisation (with no driver needed), token and RBAC denial, live route-table authorization, 11 Hypothesis invariants, and the `ReviewWorkspace` safety behaviour.
 
-Every hook was demonstrated firing: `guard_paths` blocks `.env`/weights/`openapi.json`/lockfile and allows real sources; `guard_bash` blocks force-push, `rm -rf` outside temp, Supabase loaders, `supabase.co`, `git add` of weights, `--no-verify`; `post_edit` auto-fixes via ruff and exits 2 on a domain-language violation; `stop_verify` exits 2 on broken code, 0 when clean, and short-circuits on `stop_hook_active`.
+## Still open
 
-MCP package names were verified against the registry: the official GitHub and Postgres npm servers are **archived/deprecated**, so `.mcp.json` uses GitHub's current container image, and the read-only Postgres server stays **disabled by default** (documented in `docs/ai/MCP.md`).
+All critical and high findings are closed. Remaining items (full repro steps in [`FINDINGS.md`](FINDINGS.md)):
 
-## Still open — needs your decision
+1. **[MEDIUM] F-12: Shared zone boundaries double-count.** A person standing exactly on an edge between adjacent zones is counted in **both**. **This needs a product decision** on the tie-break rule, because every option changes what a count means at a boundary. It is pinned as a characterization test, not changed.
+2. **[MEDIUM]** F-08: no upload size cap. F-07: predictable seeded dev credentials. F-10: the client re-derives counts.
+3. **[LOW]** F-09: error details expose server paths. F-11: timeline tooltip gap handling has not been audited. F-14: the pbkdf2 digest is not pinned.
 
-See `docs/ai/FINDINGS.md` for all 14 findings with repro steps.
+Also worth knowing:
+- Added **`python-dotenv`** as a `service` dependency (needed for mypy strict).
+- **Un-ignored `/AGENTS.md`**, which `.gitignore` treated as a private prompt. It has to be committed to work as the shared agent contract.
+- Added `.mailmap` to merge duplicate contributor identities.
+- [`REFACTOR_PLAN.md`](REFACTOR_PLAN.md) is a **proposal only** and has not been carried out.
 
-1. **[CRITICAL] 29 of 34 API routes have no authentication.** `require_role`/`get_current_user` are implemented and tested but wired into `auth.py` only. Reproduced: unauthenticated `GET /api/v1/sessions`, `/media`, `/zone-sets` all return 200, and an unauthenticated `DELETE /api/v1/sessions/{id}` **permanently destroyed a real seeded session with full cascade**. Not fixed here because attaching auth breaks any client relying on anonymous access — and the frontend currently does.
-2. **[HIGH] Hardcoded JWT secret** `"crowdsight-super-secret-jwt-key-2026-prod"` as the committed fallback — anyone with repo access can mint admin tokens.
-3. **[HIGH] `allow_origins=["*"]` with `allow_credentials=True`.** Combined with #1, any visited web page can enumerate and delete sessions.
-4. **[MEDIUM] Shared zone boundaries double-count.** `contains_point` accepts `contains OR touches`, so a person on an edge between adjacent zones counts in **both**, inflating summed counts. Reproduced. **Needs a product decision** on the tie-breaking rule (half-open bounds? nearest centroid?) because it changes every count the product reports. Pinned as a characterization test, not changed unilaterally.
+## AI workspace
 
-Also for your awareness:
-- I added **`python-dotenv`** as a `service` dependency — technically a new production dependency, required to make mypy strict pass.
-- I **un-ignored `/AGENTS.md`**, which `.gitignore` listed as a private prompt. It must be committed to serve as the shared agent contract; private prompts can live in `/AGENT.md`.
-- I added the `domain-language` skill and `domain-semantics-reviewer` agent to the semantic linter's `ignore_files` — both must enumerate forbidden vocabulary to be useful.
-
-`docs/ai/REFACTOR_PLAN.md` is a **proposal only** and explicitly not approved for execution.
-
-## How to use the AI workspace
+`AGENTS.md` (single source of truth) + `CLAUDE.md` + `web/AGENTS.md`, **7 skills**, **9 subagents**, **5 hooks** (each demonstrated firing), `.mcp.json` (package names checked against the registry; the archived GitHub/Postgres npm servers were swapped out), and `scripts/ai/{verify.sh,verify.ps1,changed_scope.py}`.
 
 ```bash
-# Setup
-python -m venv .venv
-.venv/bin/pip install -e ".[service,dev]"      # Windows: .venv/Scripts/pip.exe
-cd web && pnpm install --frozen-lockfile
+python -m venv .venv && .venv/bin/pip install -e ".[service,dev]"
+cd web && pnpm install --frozen-lockfile && cd ..
 
-# The one verification command (hooks and CI call this too)
-bash scripts/ai/verify.sh --fast    # while iterating
-bash scripts/ai/verify.sh --full    # before claiming done
-pwsh scripts/ai/verify.ps1 -Full    # Windows
-make check                          # cross-platform wrapper
-
-python scripts/ai/changed_scope.py  # which checks the current diff needs
+bash scripts/ai/verify.sh --fast     # while iterating
+bash scripts/ai/verify.sh --full     # before claiming done (same as CI)
+python scripts/ai/changed_scope.py   # which checks the current diff needs
 ```
-
-Agents read `AGENTS.md` automatically. Skills trigger on their descriptions (`crowdsight-verify` before claiming done, `api-contract-change` when touching a route, `domain-language` for any UI copy). Run the read-only reviewers in parallel; give writer agents narrow file scopes. Personal hook/permission overrides go in `.claude/settings.local.json` (gitignored).
 
 ## Verification
 
@@ -118,15 +105,13 @@ $ bash scripts/ai/verify.sh --full
 --- PASS: Ruff
 --- PASS: Mypy (strict)
 --- PASS: Semantic lint
-TOTAL                                 2858    341    88%
-Required test coverage of 85% reached. Total coverage: 88.07%
-================= 239 passed in 78.74s =================
+Required test coverage of 85% reached. Total coverage: 88.2%
+320 passed
 --- PASS: Pytest + coverage gate
 --- PASS: Frontend install (frozen lockfile)
  Test Files  15 passed (15)
       Tests  61 passed (61)
 --- PASS: Frontend check (tsc + vitest)
-✓ built in 16.88s
 --- PASS: Frontend build
 RESULT: PASS - all stages green
 ```

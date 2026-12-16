@@ -361,8 +361,10 @@ def test_artifact_download_requires_authentication(tmp_path: Path) -> None:
     client = TestClient(create_app())
 
     resp = client.get("/api/v1/artifacts/some-artifact-id")
-    # Either rejected for auth, or simply absent - never a successful read.
-    assert resp.status_code in (401, 403, 404), resp.status_code
+    # Must be rejected for missing credentials *before* the lookup. A 404
+    # here would mean the handler ran unauthenticated and merely failed to
+    # find the artifact, which is the F-01 bug this test originally masked.
+    assert resp.status_code == 401, resp.status_code
 
 
 def test_inactive_user_cannot_authenticate(auth_client: TestClient) -> None:

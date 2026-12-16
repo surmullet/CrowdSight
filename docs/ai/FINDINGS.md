@@ -10,24 +10,25 @@ Phase 5 bug hunt. Three review passes over the whole repo — security, contract
 
 | Severity | Open | Fixed | Total |
 |---|---:|---:|---:|
-| Critical | 1 | 0 | 1 |
-| High | 2 | 3 | 5 |
+| Critical | 0 | 1 | 1 |
+| High | 0 | 5 | 5 |
 | Medium | 4 | 1 | 5 |
 | Low | 3 | 0 | 3 |
-| **Total** | **10** | **4** | **14** |
+| **Total** | **7** | **7** | **14** |
 
-Fixed this phase: F-04, F-05, F-06 (zero-for-unknown class) and F-13. Earlier phases fixed three more (job audit status, `ReviewWorkspace` render loop, `utcnow`).
+Fixed: F-01, F-02, F-03 (security, commit `015458b`), F-04, F-05, F-06 (zero-for-unknown class) and F-13. Earlier phases fixed three more (job audit status, `ReviewWorkspace` render loop, `utcnow`).
 
-**Top 3 to fix next:** F-01 (unauthenticated writes), F-02 (hardcoded JWT secret), F-03 (wildcard CORS with credentials).
+**All critical and high findings are closed.** Top remaining: F-12 (needs a product decision), F-08 (upload size cap), F-07 (default credentials).
 
 ---
 
 ## Security
 
-### [CRITICAL] F-01 — Every endpoint except `/auth` is unauthenticated
+### [CRITICAL] F-01 — Every endpoint except `/auth` is unauthenticated  ✅ FIXED
 
 - **Location:** `src/crowdsight/service/api/app.py:124-132`; all routers except `api/routers/auth.py`
-- **Status:** **Confirmed by execution.** Open.
+- **Status:** **Confirmed by execution, then fixed** (commits `8eca18e` frontend tokens, `015458b` enforcement).
+- **Fix:** Auth attached at each `include_router` mount point, so new routes are guarded by default. Reads need an authenticated user; the 9 write routes additionally need ADMIN or OPERATOR. `tests/unit/test_route_authorization.py` (77 tests) enumerates the live route table and fails on any unguarded route; 66 failed before the fix. The frontend was converted first (20 raw `fetch` calls had no `Authorization` header) so no commit broke the UI. See `docs/DESIGN_DECISIONS.md` #5.
 - **Issue:** `require_role`/`get_current_user` exist and work correctly, but are wired into `auth.py` only. No router has a `dependencies=[...]` guard and `create_app()` adds no global auth dependency, so 29 of 34 routes are reachable with no token.
 
   ```
@@ -51,12 +52,12 @@ Fixed this phase: F-04, F-05, F-06 (zero-for-unknown class) and F-13. Earlier ph
   The `DELETE` was run against a real seeded session: it returned 200 and the record was gone, cascading to observations, zone results, notes and artifact files. **Unauthenticated permanent data destruction.**
 - **Why it matters:** Recorded footage of real people, plus the review trail. The RBAC machinery is already built and tested — it is simply not attached.
 - **Suggested fix:** Attach `Depends(get_current_user)` at router level for reads and `require_role(...)` for writes; or a global dependency on `create_app()` with an explicit allow-list for `/health` and `/api/v1/auth/login`. Then assert denial per route.
-- **Note:** `tests/unit/test_auth_denial_paths.py::test_artifact_download_requires_authentication` currently passes only because the artifact is absent (404), not because access is denied. Tighten it once fixed.
+- **Note:** `test_artifact_download_requires_authentication` previously passed only because the artifact was absent (404). Now tightened to require exactly 401.
 
-### [HIGH] F-02 — Hardcoded JWT signing secret with a production-looking default
+### [HIGH] F-02 — Hardcoded JWT signing secret with a production-looking default  ✅ FIXED
 
 - **Location:** `src/crowdsight/service/auth/security.py:19`
-- **Status:** Confirmed (static). Open.
+- **Status:** Confirmed, then fixed (`015458b`). No default secret remains; startup fails in production/staging without `CROWDSIGHT_JWT_SECRET`, and keys under 32 bytes are rejected.
 - **Issue:**
   ```python
   JWT_SECRET_KEY = os.environ.get("CROWDSIGHT_JWT_SECRET", "crowdsight-super-secret-jwt-key-2026-prod")
@@ -66,10 +67,10 @@ Fixed this phase: F-04, F-05, F-06 (zero-for-unknown class) and F-13. Earlier ph
 - **Suggested fix:** Fail closed — raise at startup when `CROWDSIGHT_JWT_SECRET` is unset outside development, and never ship a usable default.
 - **Positive:** Signature verification, `exp`, and `alg=none` rejection all work (`test_auth_denial_paths.py`), and privilege is re-read from the DB rather than trusted from the token claim.
 
-### [HIGH] F-03 — Wildcard CORS combined with credentials
+### [HIGH] F-03 — Wildcard CORS combined with credentials  ✅ FIXED
 
 - **Location:** `src/crowdsight/service/api/app.py:58-64`
-- **Status:** Confirmed (static). Open.
+- **Status:** Confirmed, then fixed (`015458b`). Explicit localhost origins by default, configurable via `CROWDSIGHT_CORS_ORIGINS`; methods and headers narrowed.
 - **Issue:** `allow_origins=["*"]` with `allow_credentials=True`, `allow_methods=["*"]`, `allow_headers=["*"]`. Any origin may issue credentialed cross-site requests. Combined with F-01 this means any visited web page can enumerate and delete sessions on a reachable instance.
 - **Suggested fix:** Restrict to the Vite dev origin (`http://localhost:3000`) and configure real origins per environment. Browsers reject `*` + credentials, but non-browser clients and misconfigured proxies do not.
 
@@ -193,9 +194,6 @@ Two contract strengths worth recording, both verified by test:
 
 | # | Severity | Item | Needs |
 |---|---|---|---|
-| F-01 | Critical | Attach auth/RBAC to all non-auth routers | Maintainer approval (changes API behaviour) |
-| F-02 | High | Remove hardcoded JWT secret default | Straightforward |
-| F-03 | High | Restrict CORS origins | Deployment input |
 | F-12 | Medium | Zone-boundary double-count tie-break | **Product decision** |
 | F-07 | Medium | Default credentials | Deployment policy |
 | F-08 | Medium | Upload size cap | Straightforward |
@@ -204,4 +202,4 @@ Two contract strengths worth recording, both verified by test:
 | F-11 | Low | Audit timeline tooltip gap handling | Test pass |
 | F-14 | Low | Pin pbkdf2 digest | Straightforward |
 
-F-01, F-02, F-03 and F-08 are all security-hardening changes to API behaviour, so I have not applied them unilaterally. F-01 in particular will break any client relying on anonymous access, and the frontend currently does.
+F-01, F-02 and F-03 were fixed after the maintainer approved the API behaviour change. F-08 remains a straightforward follow-up.
