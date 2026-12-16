@@ -8,15 +8,14 @@ The unusual part of this project is what it *refuses* to do. A count here means 
 
 > **Why it is built this way:** a held-out diagnostic showed the detector finding **9 people against 651 annotated person locations**. The guardrails below exist because of that number, not in spite of it. The reasoning behind each one is in **[docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md)**.
 
-<!-- Screenshots: see docs/images/README.md for what to capture.
-     Once added, uncomment:
+![Operator review workspace: replay with person boxes, two image-space zones, and per-zone visible counts](docs/images/review-workspace.png)
 
-![Operator review workspace](docs/images/review-workspace.png)
+**Missing evidence is never shown as zero.** The same two zones in three frame states:
 
-| Unavailable is not zero | Model status |
-|---|---|
-| ![A fully observed zero beside an unavailable zone](docs/images/unavailable-vs-zero.png) | ![Experimental gate and provenance hashes](docs/images/model-status.png) |
--->
+| Fully observed, nobody there | Partially observed | No usable evidence |
+|---|---|---|
+| ![VALID frame: both zones show an affirmative 0, marked fully observed](docs/images/state-valid-zero.png) | ![PARTIAL frame: one zone counts 8, the obscured zone shows count unavailable](docs/images/state-partial.png) | ![UNKNOWN frame: both zones show no reliable observation, with no number](docs/images/state-unknown.png) |
+| `VALID` — a genuine **0** | `PARTIAL` — counts only the observed zone | `UNKNOWN` — **no number at all** |
 
 ```
 ┌─────────────┐   BGR frames    ┌──────────────┐   detections   ┌─────────────────┐
@@ -106,7 +105,9 @@ This is not theoretical. The audit found **three** zero-for-unknown bugs — and
 
 The detector is a YOLO11s checkpoint fine-tuned on Plaza and VisDrone. On a **held-out fixed-camera diagnostic it detected 9 people against 651 annotated person locations across 153 frames** — a severe undercount on crowded external scenes.
 
-That result is why the system is built the way it is. Rather than quietly shipping the model, it is pinned at `EXPERIMENTAL_NO_APPROVAL`, operational alerts fail closed, and the UI surfaces model identity and applicability status to the operator. Upstream source independence is unresolved, so no Vietnam-site performance is claimed. See [`TEAMMATE_HANDOFF.md`](TEAMMATE_HANDOFF.md) for the full evaluation record and the evidence gate that would have to pass before operational use.
+That result is why the system is built the way it is. Rather than quietly shipping the model, it is pinned at `EXPERIMENTAL_NO_APPROVAL`, operational alerts fail closed, and the UI surfaces model identity and applicability status to the operator.
+
+![Model status: profile and checkpoint SHA-256 hashes, the raw uncalibrated score threshold, and the EXPERIMENTAL_NO_APPROVAL gate](docs/images/model-status.png) Upstream source independence is unresolved, so no Vietnam-site performance is claimed. See [`TEAMMATE_HANDOFF.md`](TEAMMATE_HANDOFF.md) for the full evaluation record and the evidence gate that would have to pass before operational use.
 
 ## Engineering notes
 
