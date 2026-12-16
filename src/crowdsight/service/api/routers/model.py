@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from crowdsight.detection.applicability import assess_crowd_operating_use
+from crowdsight.service.pipeline.model_boundary import sha256_file
 
 router = APIRouter(prefix="/api/v1", tags=["Model & Governance"])
 
@@ -23,6 +24,9 @@ class ModelProfileResponse(BaseModel):
     profile_id: str
     model_family: str
     checkpoint_env: str
+    model_profile_sha256: str = Field(
+        description="SHA-256 of the model profile YAML the server loaded. Distinct from checkpoint_sha256.",
+    )
     checkpoint_sha256: str
     checkpoint_available: bool
     image_size: int
@@ -51,8 +55,12 @@ class AlertStatusResponse(BaseModel):
 )
 def get_model_profile() -> ModelProfileResponse:
     profile_data: dict[str, Any] = {}
+    # Hash of the exact profile file in use. "0" * 64 marks a missing profile
+    # explicitly rather than inventing a plausible-looking value.
+    model_profile_sha256 = "0" * 64
     if MODEL_CONFIG_PATH.is_file():
         profile_data = yaml.safe_load(MODEL_CONFIG_PATH.read_text(encoding="utf-8")) or {}
+        model_profile_sha256 = sha256_file(MODEL_CONFIG_PATH)
 
     profile_id = str(profile_data.get("profile_id", "crowd_best_local_v2"))
     expected_checkpoint_sha256 = str(profile_data.get("checkpoint_sha256", "12824a97e19a747c3f852ca335ca3b4e2bfb60e05770c059154265f7761a4ccc"))
@@ -75,7 +83,7 @@ def get_model_profile() -> ModelProfileResponse:
         site_id="default-site",
         camera_view_id="fixed-camera-01",
         model_profile_id=profile_id,
-        model_profile_sha256="a" * 64,
+        model_profile_sha256=model_profile_sha256,
         checkpoint_sha256=expected_checkpoint_sha256,
         approval=None,
     )
@@ -84,6 +92,7 @@ def get_model_profile() -> ModelProfileResponse:
         profile_id=profile_id,
         model_family=str(profile_data.get("model_family", "yolo11s_finetuned")),
         checkpoint_env=checkpoint_env,
+        model_profile_sha256=model_profile_sha256,
         checkpoint_sha256=expected_checkpoint_sha256,
         checkpoint_available=checkpoint_available,
         image_size=int(profile_data.get("preprocessing", {}).get("image_size", 1280)),

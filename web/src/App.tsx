@@ -90,10 +90,14 @@ const INITIAL_MEDIA_CATALOG: MediaCatalogItem[] = [
 
 const INITIAL_ZONE_SETS: ZoneSetSummary[] = [];
 
+// Until /api/v1/model/profile answers, provenance is unknown. Hashes stay
+// empty (rendered as unavailable) rather than showing stale literals that may
+// not match the files on the server. Applicability fails closed.
 const DEFAULT_MODEL_PROFILE: ModelProfileInfo = {
   profileId: 'crowd_best_local_v2',
-  profileSha256: '83f5287f340ee77b4ba71f3014389146dfd2806283b9cf79427b3ecab6e7a2b2',
-  checkpointSha256: '12824a97e19a747c3f852ca335ca3b4e2bfb60e05770c059154265f7761a4ccc',
+  profileSha256: '',
+  checkpointSha256: '',
+  rawConfidenceThreshold: null,
   applicabilityStatus: 'EXPERIMENTAL_NO_APPROVAL',
   operationalAlertsAllowed: false,
 };
@@ -243,8 +247,12 @@ const AppContent: React.FC = () => {
         if (data) {
           setModelProfile({
             profileId: data.profile_id || 'crowd_best_local_v2',
-            profileSha256: data.checkpoint_sha256 ? data.checkpoint_sha256.slice(0, 64) : 'crowd_best_local_v2',
+            // Each hash comes from its own field: the profile and the
+            // checkpoint are different artifacts.
+            profileSha256: data.model_profile_sha256 || '',
             checkpointSha256: data.checkpoint_sha256 || '',
+            rawConfidenceThreshold:
+              typeof data.raw_confidence_threshold === 'number' ? data.raw_confidence_threshold : null,
             applicabilityStatus: data.applicability_status || 'EXPERIMENTAL_NO_APPROVAL',
             operationalAlertsAllowed: Boolean(data.operational_alerts_allowed),
           });
@@ -1380,6 +1388,7 @@ const AppContent: React.FC = () => {
               modelProfileId={modelProfile.profileId}
               modelProfileSha256={modelProfile.profileSha256}
               checkpointSha256={modelProfile.checkpointSha256}
+              rawConfidenceThreshold={modelProfile.rawConfidenceThreshold}
               applicabilityStatus={modelProfile.applicabilityStatus}
               operationalAlertsAllowed={modelProfile.operationalAlertsAllowed}
             />

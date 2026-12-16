@@ -758,6 +758,11 @@ export interface components {
             image_size: number;
             /** Model Family */
             model_family: string;
+            /**
+             * Model Profile Sha256
+             * @description SHA-256 of the model profile YAML the server loaded. Distinct from checkpoint_sha256.
+             */
+            model_profile_sha256: string;
             /** Operational Alerts Allowed */
             operational_alerts_allowed: boolean;
             /** Profile Id */

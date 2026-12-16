@@ -17,16 +17,27 @@ interface ModelStatusPageProps {
   modelProfileId: string;
   modelProfileSha256: string;
   checkpointSha256: string;
+  /** Raw detector score cutoff reported by the server; null when not yet known. */
+  rawConfidenceThreshold?: number | null;
   applicabilityStatus: string;
   operationalAlertsAllowed: boolean;
   className?: string;
 }
 
+/** Render a provenance hash, or an explicit unavailable marker. Never invent one. */
+const hashOrUnavailable = (value: string, locale: string) =>
+  value && value.length === 64
+    ? value
+    : locale === 'vi'
+      ? 'Không có — máy chủ chưa báo cáo'
+      : 'Unavailable — not reported by the server';
+
 export const ModelStatusPage: React.FC<ModelStatusPageProps> = ({
   onBack,
   modelProfileId = 'crowd_best_local_v2',
-  modelProfileSha256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-  checkpointSha256 = '12824a97e19a747c3f852ca335ca3b4e2bfb60e05770c059154265f7761a4ccc',
+  modelProfileSha256 = '',
+  checkpointSha256 = '',
+  rawConfidenceThreshold = null,
   applicabilityStatus = 'EXPERIMENTAL_NO_APPROVAL',
   operationalAlertsAllowed = false,
   className = '',
@@ -113,7 +124,7 @@ export const ModelStatusPage: React.FC<ModelStatusPageProps> = ({
                 </button>
               </div>
               <div className="font-mono text-[11px] bg-brand-abyssal p-2.5 rounded border border-brand-border break-all">
-                {checkpointSha256}
+                {hashOrUnavailable(checkpointSha256, locale)}
               </div>
             </div>
 
@@ -130,7 +141,7 @@ export const ModelStatusPage: React.FC<ModelStatusPageProps> = ({
                 </button>
               </div>
               <div className="font-mono text-[11px] bg-brand-abyssal p-2.5 rounded border border-brand-border break-all">
-                {modelProfileSha256}
+                {hashOrUnavailable(modelProfileSha256, locale)}
               </div>
             </div>
           </div>
@@ -146,27 +157,16 @@ export const ModelStatusPage: React.FC<ModelStatusPageProps> = ({
             </div>
             <div className="p-2.5 bg-brand-abyssal rounded border border-brand-border">
               <div className="text-[10px]">Ngưỡng điểm thô (raw score)</div>
-              <div className="font-mono font-medium text-brand-text-primary mt-0.5">0.25 (chưa hiệu chuẩn)</div>
+              <div className="font-mono font-medium text-brand-text-primary mt-0.5">
+                {rawConfidenceThreshold === null
+                  ? locale === 'vi' ? 'Chưa có' : 'Unavailable'
+                  : `${rawConfidenceThreshold.toFixed(2)} ${locale === 'vi' ? '(chưa hiệu chuẩn)' : '(uncalibrated)'}`}
+              </div>
             </div>
           </div>
 
-          {/* GPU Hardware Acceleration Banner */}
-          <div className="mt-3 p-3 bg-emerald-950/20 border border-emerald-500/30 rounded-lg flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <div>
-                <div className="text-xs font-semibold text-emerald-300">
-                  Tăng tốc phần cứng GPU NVIDIA kích hoạt (CUDA 12.1 + FP16 Tensor Cores)
-                </div>
-                <div className="text-[11px] text-emerald-400/80 font-mono">
-                  Thiết bị: NVIDIA GeForce RTX 4050 Laptop GPU • Định dạng: FP16 Half-Precision (~2.5x - 3.5x FPS)
-                </div>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              CUDA ACTIVE
-            </span>
-          </div>
+          {/* No hardware banner: the backend does not report a detected device,
+              so claiming GPU acceleration here would be fabricated. */}
         </section>
 
         {/* Section 2: Operating Applicability & Permitted Uses */}

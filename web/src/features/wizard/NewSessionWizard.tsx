@@ -39,8 +39,11 @@ export interface ZoneSetSummary {
 
 export interface ModelProfileInfo {
   profileId: string;
+  /** Empty string until the server reports it; render as unavailable, never invent one. */
   profileSha256: string;
   checkpointSha256: string;
+  /** Raw, uncalibrated detector score cutoff from the server; null until loaded. */
+  rawConfidenceThreshold: number | null;
   applicabilityStatus: string;
   operationalAlertsAllowed: boolean;
 }
