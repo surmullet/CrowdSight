@@ -4,7 +4,19 @@
 
 CrowdSight processes a recorded video with a YOLO person detector, aggregates detections into named image-space zones, and shows an operator replay with count trends and a relative heat map. It is an **experimental** system: operational alerts are disabled and no site-specific accuracy is claimed.
 
-The unusual part of this project is what it *refuses* to do. A count here means "visible detected people in an observed zone" — never occupancy, attendance, capacity, or density. When evidence is missing, the system says so rather than reporting zero. That rule is enforced by the type system, by a custom CI linter, and by property-based tests.
+The unusual part of this project is what it *refuses* to do. A count here means "visible detected people in an observed zone" — nothing broader. When evidence is missing, the system says so rather than reporting zero. That rule is enforced by the type system, by a custom CI linter, and by property-based tests.
+
+> **Why it is built this way:** a held-out diagnostic showed the detector finding **9 people against 651 annotated person locations**. The guardrails below exist because of that number, not in spite of it. The reasoning behind each one is in **[docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md)**.
+
+<!-- Screenshots: see docs/images/README.md for what to capture.
+     Once added, uncomment:
+
+![Operator review workspace](docs/images/review-workspace.png)
+
+| Unavailable is not zero | Model status |
+|---|---|
+| ![A fully observed zero beside an unavailable zone](docs/images/unavailable-vs-zero.png) | ![Experimental gate and provenance hashes](docs/images/model-status.png) |
+-->
 
 ```
 ┌─────────────┐   BGR frames    ┌──────────────┐   detections   ┌─────────────────┐
@@ -61,12 +73,18 @@ These are the product's safety contract, enforced mechanically rather than by co
 
 Plus: `confidence` is a raw, uncalibrated detector score (never shown as a percentage); heat maps are `IMAGE_SPACE` and never geographic; people-per-m² requires calibration that does not exist, so it stays unavailable; and model profile / checkpoint / tracker SHA-256 hashes are persisted alongside every result.
 
-**How these are enforced**
+**How these are enforced** — five independent layers, because one type cannot protect data crossing a process boundary:
 
-- **Types.** `ZoneReading` is a discriminated union where non-`COUNTED` variants have no `count` field at all, so displaying a zero for missing evidence is *unrepresentable* in correctly-typed code.
-- **Schema.** The v1 observation model rejects an `UNKNOWN`/`STALE` frame that carries detections, at construction time.
-- **CI.** [`scripts/semantic_lint.py`](scripts/semantic_lint.py) fails the build on forbidden terminology across code, docs, and UI copy — in **English and Vietnamese**.
-- **Property tests.** Hypothesis checks invariants over generated inputs: counts are never negative, no detection is dropped, and unavailable never becomes a number.
+| Layer | Mechanism |
+|---|---|
+| **Types** | `ZoneReading` is a discriminated union whose non-`COUNTED` variants have **no `count` field at all**, making a zero-for-missing-evidence *unrepresentable* in correctly-typed code |
+| **Schema** | The v1 observation model rejects an `UNKNOWN`/`STALE` frame carrying detections, at construction time |
+| **Database** | A `CHECK` constraint ties `visible_count` to `availability` |
+| **Export** | CSV writes an empty cell, never `0`, when a zone is not counted |
+| **CI** | [`scripts/semantic_lint.py`](scripts/semantic_lint.py) fails the build on forbidden terminology in **English and Vietnamese** |
+| **Property tests** | Hypothesis checks invariants over generated inputs: counts are never negative, no detection is dropped, unavailable never becomes a number |
+
+This is not theoretical. The audit found **three** zero-for-unknown bugs — and all three lived in `any`-typed code that had escaped the union. See [design decision #1](docs/DESIGN_DECISIONS.md#1-an-unavailable-count-is-not-zero--and-the-type-system-enforces-it).
 
 ## What's inside
 
@@ -92,13 +110,12 @@ That result is why the system is built the way it is. Rather than quietly shippi
 
 ## Engineering notes
 
-Documented under [`docs/ai/`](docs/ai/):
+- **[`DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md)** — the seven decisions that shaped the system, each with the options considered, the choice, and what it cost
+- [`ai/BASELINE.md`](docs/ai/BASELINE.md) — reproducible audit of what passed and failed before the revival pass
+- [`ai/FINDINGS.md`](docs/ai/FINDINGS.md) — 14 triaged findings with severity, `file:line`, and reproduction steps
+- [`ai/REFACTOR_PLAN.md`](docs/ai/REFACTOR_PLAN.md) — staged plan for splitting the oversized modules (proposal, not executed)
 
-- [`BASELINE.md`](docs/ai/BASELINE.md) — reproducible audit of what passed and failed before the revival pass
-- [`FINDINGS.md`](docs/ai/FINDINGS.md) — 14 triaged findings with severity, `file:line`, and reproduction steps
-- [`REFACTOR_PLAN.md`](docs/ai/REFACTOR_PLAN.md) — staged plan for splitting the oversized modules (proposal, not executed)
-
-A notable example: Hypothesis found that zone containment accepts `contains() or touches()`, so a person standing exactly on a boundary between adjacent zones is counted in **both**. It is documented as a characterization test rather than silently "fixed", because choosing a tie-breaking rule changes every count the product reports — that is a product decision, not a code cleanup.
+A representative example: Hypothesis found that zone containment accepts `contains() or touches()`, so a person standing exactly on a boundary between adjacent zones is counted in **both**, inflating summed counts. It is pinned as a characterization test rather than silently "fixed", because every candidate fix changes what a count *means* at a boundary — and therefore every number the product reports. That is a product decision with an owner, not a cleanup for whoever found it. Tracked as F-12.
 
 ## Contributors
 
