@@ -46,6 +46,7 @@ make web                 # vite dev server on :3000, proxies /api -> :8001
 # Verify  (THE commands; hooks and CI call these)
 bash scripts/ai/verify.sh --fast     # ruff + mypy + semantic lint + pytest -x
 bash scripts/ai/verify.sh --full     # + coverage gate + tsc + vitest + web build
+bash scripts/ai/verify.sh --py-min   # backend gates on Python 3.10 in Docker; run after dependency changes
 pwsh scripts/ai/verify.ps1 --fast    # Windows equivalents
 make check                           # cross-platform wrapper around verify
 python scripts/ai/changed_scope.py   # which checks the current diff needs
