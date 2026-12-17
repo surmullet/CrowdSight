@@ -30,18 +30,41 @@ def init_service_dependencies(
     """Initialize global service dependencies (called at application lifespan startup)."""
     global _db_manager, _media_registry, _artifact_store, _job_manager
 
+    import os
+
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+
+    # Explicit arguments win (tests, embedders). Otherwise read the
+    # CROWDSIGHT_* variables that docker-compose.yml and the Dockerfile set;
+    # previously they were ignored, so the database was written outside the
+    # mounted volume and lost when the container was recreated. DATABASE_URL
+    # is still accepted for existing local setups.
     if not db_url:
-        try:
-            from dotenv import load_dotenv
-            load_dotenv()
-        except ImportError:
-            pass
-        import os
-        db_url = os.environ.get("DATABASE_URL") or "sqlite:///./data/crowdsight.db"
+        db_url = (
+            os.environ.get("CROWDSIGHT_DATABASE_URL")
+            or os.environ.get("DATABASE_URL")
+            or "sqlite:///./data/crowdsight.db"
+        )
 
     base_dir = Path("./data").resolve()
-    media_path = Path(media_dir).resolve() if media_dir else base_dir / "media"
-    art_path = Path(artifacts_dir).resolve() if artifacts_dir else base_dir / "artifacts"
+    env_media = os.environ.get("CROWDSIGHT_MEDIA_ROOT", "").strip()
+    env_artifacts = os.environ.get("CROWDSIGHT_ARTIFACT_ROOT", "").strip()
+    if media_dir:
+        media_path = Path(media_dir).resolve()
+    elif env_media:
+        media_path = Path(env_media).resolve()
+    else:
+        media_path = base_dir / "media"
+    if artifacts_dir:
+        art_path = Path(artifacts_dir).resolve()
+    elif env_artifacts:
+        art_path = Path(env_artifacts).resolve()
+    else:
+        art_path = base_dir / "artifacts"
 
     media_path.mkdir(parents=True, exist_ok=True)
     art_path.mkdir(parents=True, exist_ok=True)
