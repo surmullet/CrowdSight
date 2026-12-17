@@ -24,7 +24,11 @@ build
 *.mkv
 *.env
 *.env.*
+# Also nested ones: `COPY web/` would otherwise copy a web/.env into the image.
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
 
 # Frontend build cache
 web/node_modules
