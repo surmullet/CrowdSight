@@ -297,7 +297,9 @@ export function generateSessionWorkbook(reportData: SessionReportData): XLSX.Wor
     'Thời gian (s)',
     'Thời gian (MM:SS)',
     ...reportData.zones.map((z) => `${z.name} (Count)`),
-    'Tổng Số Người Nhìn Thấy (Total)',
+    // Sum of per-zone counts, not a number of people: a person in an
+    // overlap or on a shared edge counts in each zone (see F-12).
+    'Tổng các vùng (Sum of zone counts)',
     'Chất Lượng Khung Hình',
   ];
   const tsRows = reportData.timelineRows.map((tr) => [

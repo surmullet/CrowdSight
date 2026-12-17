@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import * as XLSX from 'xlsx';
 import {
   computeSessionReportData,
   generateSessionWorkbook,
@@ -172,5 +173,19 @@ describe('reportUtils gap handling (zero-for-unknown)', () => {
 
     const gapRow = report.timelineRows.find((r) => r.time === 1)!;
     expect(gapRow.totalRawCount).toBeNull();
+  });
+});
+
+describe('reportUtils row total labelling (F-12)', () => {
+  it('does not label the summed zone counts as a number of people', () => {
+    // Zones may overlap or share an edge, and a person there counts in each
+    // zone, so the row sum is a sum of per-zone counts - not people.
+    const data = computeSessionReportData(mockSession, mockZones, mockTrends, [], []);
+    const wb = generateSessionWorkbook(data);
+    const sheet = wb.Sheets['3. Chuỗi thời gian']!;
+    const header = (XLSX.utils.sheet_to_json(sheet, { header: 1 })[0] ?? []) as string[];
+
+    expect(header.join(' | ')).not.toMatch(/Tổng Số Người|Total visible people/i);
+    expect(header.some((h) => /Tổng các vùng|Sum of zone counts/i.test(h))).toBe(true);
   });
 });

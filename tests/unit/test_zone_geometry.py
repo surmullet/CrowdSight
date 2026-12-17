@@ -116,3 +116,77 @@ def test_zone_set_sha256_deterministic() -> None:
         zones=(z1,),
     )
     assert zs1.compute_sha256() == zs2.compute_sha256()
+
+
+# --- Shared boundaries (finding F-12) -----------------------------------------
+
+
+def _strip(zone_id: str, x0: float, x1: float) -> ZoneDefinition:
+    return ZoneDefinition(
+        zone_id=zone_id,
+        name=zone_id,
+        polygon=ZonePolygon(
+            vertices=(
+                Point2D(x=x0, y=0),
+                Point2D(x=x1, y=0),
+                Point2D(x=x1, y=100),
+                Point2D(x=x0, y=100),
+            )
+        ),
+    )
+
+
+def test_validator_warns_when_zones_share_an_edge() -> None:
+    """Adjacent zones double-count a person standing exactly on the shared edge.
+
+    That matches the documented overlap policy (a person in both zones is
+    counted in both), but a shared edge has zero area, so the overlap warning
+    never fired and the operator was never told.
+    """
+    result = validate_zone_set(
+        (_strip("a", 0, 50), _strip("b", 50, 100)), image_width=100, image_height=100
+    )
+    assert result.is_valid
+    assert any("share a boundary" in w and "'a'" in w and "'b'" in w for w in result.warnings), (
+        result.warnings
+    )
+
+
+def test_validator_does_not_warn_for_separated_zones() -> None:
+    result = validate_zone_set(
+        (_strip("a", 0, 40), _strip("b", 60, 100)), image_width=100, image_height=100
+    )
+    assert not any("boundary" in w or "overlap" in w for w in result.warnings)
+
+
+def test_validator_does_not_warn_for_zones_touching_at_a_single_point() -> None:
+    """Corner contact is not an edge: only one exact pixel location is affected."""
+    a = ZoneDefinition(
+        zone_id="a",
+        name="a",
+        polygon=ZonePolygon(
+            vertices=(Point2D(x=0, y=0), Point2D(x=50, y=0), Point2D(x=50, y=50), Point2D(x=0, y=50))
+        ),
+    )
+    b = ZoneDefinition(
+        zone_id="b",
+        name="b",
+        polygon=ZonePolygon(
+            vertices=(
+                Point2D(x=50, y=50),
+                Point2D(x=100, y=50),
+                Point2D(x=100, y=100),
+                Point2D(x=50, y=100),
+            )
+        ),
+    )
+    result = validate_zone_set((a, b), image_width=100, image_height=100)
+    assert not any("share a boundary" in w for w in result.warnings)
+
+
+def test_overlap_warning_is_unchanged() -> None:
+    result = validate_zone_set(
+        (_strip("a", 0, 60), _strip("b", 40, 100)), image_width=100, image_height=100
+    )
+    assert any("overlap" in w for w in result.warnings)
+    assert not any("share a boundary" in w for w in result.warnings)

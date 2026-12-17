@@ -191,17 +191,18 @@ def test_valid_frame_never_drops_a_detection(
 
 
 def test_shared_boundary_anchor_is_double_counted() -> None:
-    """Characterization: an anchor on a shared edge is counted in both zones.
+    """Policy: an anchor on a shared edge is counted in both zones.
 
     `ZoneDefinition.contains_point` accepts `poly.contains(pt) or
     poly.touches(pt)`, so adjacent zones that share an edge both claim an
-    anchor lying exactly on it. One visible person then contributes 2 to the
-    summed count across zones.
+    anchor lying exactly on it.
 
-    Pinned deliberately rather than asserted as correct: changing it means
-    choosing a tie-breaking rule (for example half-open zone bounds), which is
-    a zone-semantics decision for the maintainer. Tracked in
-    docs/ai/FINDINGS.md.
+    Decided (F-12): this is the same rule the validator already documents
+    for overlapping zones - a person in both zones counts in both - and the
+    count is per zone, never a site total, so no zone is over-reported. The
+    validator now warns about shared edges too. Changing to a tie-break rule
+    would make a person's zone depend on vertex order or float rounding.
+    See docs/DESIGN_DECISIONS.md #4.
     """
     zone_set = _grid_zone_set(2)  # stripes meet exactly at x = 500
     on_the_edge = DetectionV1(x=0.5, y=0.5, confidence=0.9, track_id=None, bbox_xyxy=None)

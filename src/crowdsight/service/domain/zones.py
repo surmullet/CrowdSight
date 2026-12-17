@@ -180,6 +180,15 @@ def validate_zone_set(
                     f"Zones {id_a!r} and {id_b!r} overlap with area {intersection.area:.1f} px². "
                     "Persons in overlapping regions will be counted in both zones."
                 )
+            elif not intersection.is_empty and intersection.length > 1.0:
+                # Zero-area contact along an edge. contains_point is
+                # boundary-inclusive, so an anchor exactly on this edge counts
+                # in both zones - the same policy as an overlap, but the area
+                # check above can never report it.
+                warnings.append(
+                    f"Zones {id_a!r} and {id_b!r} share a boundary of {intersection.length:.1f} px. "
+                    "A person standing exactly on it will be counted in both zones."
+                )
 
     return ZoneValidationResult(
         is_valid=len(errors) == 0,
