@@ -110,10 +110,44 @@ def decode_access_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
 
 
+MIN_ADMIN_PASSWORD_CHARS = 12
+
+
 def seed_default_users_if_empty(session: Session) -> None:
-    """Seed initial default users (admin, operator, viewer) if users table is empty."""
+    """Seed initial users when the users table is empty.
+
+    Development: the three documented demo accounts (admin/operator/viewer),
+    whose passwords are printed in the README.
+
+    Production/staging: those public passwords are never created. A single
+    ADMIN is created only if CROWDSIGHT_ADMIN_PASSWORD is set (at least 12
+    characters); otherwise no accounts are seeded. Existing users are never
+    modified.
+    """
     existing_count = session.scalar(select(UserRecord.id).limit(1))
     if existing_count is not None:
+        return
+
+    environment = os.environ.get("CROWDSIGHT_ENVIRONMENT", "development").strip().lower()
+    if environment in ("production", "staging"):
+        admin_password = os.environ.get("CROWDSIGHT_ADMIN_PASSWORD", "")
+        if not admin_password:
+            return
+        if len(admin_password) < MIN_ADMIN_PASSWORD_CHARS:
+            raise RuntimeError(
+                f"CROWDSIGHT_ADMIN_PASSWORD must be at least {MIN_ADMIN_PASSWORD_CHARS} characters."
+            )
+        session.add(
+            UserRecord(
+                username="admin",
+                email="admin@crowdsight.local",
+                hashed_password=get_password_hash(admin_password),
+                role=UserRole.ADMIN.value,
+                full_name="Administrator",
+                is_active=True,
+            )
+        )
+        session.commit()
         return
 
     defaults = [

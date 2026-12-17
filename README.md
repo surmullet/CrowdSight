@@ -51,7 +51,7 @@ python -m venv .venv
 cd web && pnpm install --frozen-lockfile && pnpm dev   # → http://localhost:3000
 ```
 
-Default development login is `admin` / `admin123`. Copy `.env.example` to `.env` before deploying anywhere real — the service **refuses to start** in production without a JWT signing key.
+Default development login is `admin` / `admin123`. Those demo accounts exist **only in development**. Copy `.env.example` to `.env` before deploying anywhere real: in production the service **refuses to start** without a JWT signing key, and it creates no demo accounts (set `CROWDSIGHT_ADMIN_PASSWORD` to bootstrap one admin).
 
 Verify everything the way CI does:
 
