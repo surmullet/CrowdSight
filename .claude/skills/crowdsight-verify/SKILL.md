@@ -18,6 +18,8 @@ Windows: `pwsh scripts/ai/verify.ps1 -Fast` / `-Full`. `make check` wraps the sa
 
 Add `--no-web` to skip frontend stages when you only touched Python.
 
+**After any change to `pyproject.toml` dependencies, also run `bash scripts/ai/verify.sh --py-min`.** It installs from scratch in a clean `python:3.10` container (needs Docker). A newer local Python can resolve versions that don't exist for 3.10: `httpx2>=2.18` passed locally on 3.15 and broke CI, because httpx2 2.15+ needs Python 3.11.
+
 ## What each mode runs
 
 | Stage | `--fast` | `--full` |

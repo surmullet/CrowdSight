@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # CrowdSight verification entrypoint. Mirrors .github/workflows/ci.yml exactly.
-# Usage: scripts/ai/verify.sh [--fast|--full] [--no-web]
+# Usage: scripts/ai/verify.sh [--fast|--full|--py-min] [--no-web]
 #
-#   --fast   ruff + mypy + semantic lint + pytest -q -x (no coverage gate, no web)
-#   --full   everything CI runs, including the >=85% coverage gate and the web build
+#   --fast    ruff + mypy + semantic lint + pytest -q -x (no coverage gate, no web)
+#   --full    everything CI runs, including the >=85% coverage gate and the web build
+#   --py-min  backend gates in a clean python:3.10 container (needs Docker); run
+#             after any dependency change, since a newer local Python can resolve
+#             versions that do not exist for 3.10
 #
 # Exit code is nonzero if any stage fails. Stages run in CI order.
 set -uo pipefail
@@ -15,6 +18,7 @@ for arg in "$@"; do
     --fast) MODE="fast" ;;
     --full) MODE="full" ;;
     --no-web) RUN_WEB=0 ;;
+    --py-min) exec bash "$(dirname "${BASH_SOURCE[0]}")/verify_min_python.sh" ;;
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; exit 64 ;;
   esac
