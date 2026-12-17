@@ -38,6 +38,10 @@ jobs:
       # pnpm version comes from web/package.json "packageManager".
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
+        with:
+          # The frontend lives in web/, so point the action at that
+          # package.json; it reads the pinned version from "packageManager".
+          package_json_file: web/package.json
 
       - uses: actions/setup-node@v4
         with:
