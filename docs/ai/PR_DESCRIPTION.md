@@ -1,6 +1,6 @@
 # Revive CrowdSight: green CI, security fixes, test coverage, AI workspace
 
-Brings the build back to green, closes a critical unauthenticated-deletion hole, fixes 13 real bugs with tests written first, adds README screenshots, and sets the repo up so AI agents can work in it safely.
+Brings the build back to green, closes a critical unauthenticated-deletion hole, fixes 16 real bugs with tests written first, adds README screenshots, and sets the repo up so AI agents can work in it safely.
 
 Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify.sh --full` → **all 8 stages green**.
 
@@ -12,9 +12,9 @@ Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify
 | Ruff | PASS | PASS |
 | **Mypy strict** | **FAIL**: 6 errors | **PASS**: 0 errors |
 | Semantic lint | PASS | PASS |
-| **Backend tests** | **FAIL to collect**: `No module named 'jwt'` | **PASS**: 329 tests |
+| **Backend tests** | **FAIL to collect**: `No module named 'jwt'` | **PASS**: 346 tests |
 | **Coverage ≥85%** | **FAIL**: 80.29% | **PASS**: **88.2%** |
-| tsc + Vitest | PASS: 14 files / 38 tests | PASS: 15 files / **65 tests** |
+| tsc + Vitest | PASS: 14 files / 38 tests | PASS: 15 files / **66 tests** |
 | Web build | PASS | PASS |
 
 **4 of 8 gates failed on a fresh clone. All 8 now pass.**
@@ -37,6 +37,7 @@ Verified from a **clean venv and clean `node_modules`**: `bash scripts/ai/verify
 | **F-03** (High) | `allow_origins=["*"]` with credentials. | Explicit origins, configurable via `CROWDSIGHT_CORS_ORIGINS`. |
 | **F-08** (Medium) | Uploads had no size limit. | 413 when over the cap, checked early and while streaming; `CROWDSIGHT_MAX_UPLOAD_BYTES`. |
 | **F-09** (Low) | Upload errors echoed exception text with server paths. | Logged on the server; clients get a generic message. |
+| **F-07** (Medium) | Every empty database, production included, got `admin/admin123` and two other demo accounts. | Demo accounts in development only; production creates one admin from `CROWDSIGHT_ADMIN_PASSWORD`, or none. |
 | **F-14** (Low) | The stored hash chose the pbkdf2 digest and iteration count, so md5 or 1 iteration was accepted. | sha256 pinned, minimum 100,000 iterations. |
 
 `tests/unit/test_route_authorization.py` (77 tests) enumerates the **live** route table and fails on any unguarded route, so F-01 cannot silently regress. **66 of them failed before the fix.**
@@ -55,7 +56,8 @@ The regenerated OpenAPI diff is **purely additive**: an `Authorization` paramete
 | **Infinite render loop** (`ReviewWorkspace.tsx`) | `initialNotes = []` created a new array identity on every render, so `useEffect([initialNotes])` re-rendered without end. It blocked the event loop so hard that Vitest could not honour `--testTimeout`. |
 | **Crash-recovery audit** (`jobs/runner.py`) | `previous_status` was read *after* the overwrite, so every recovery logged `FAILED`. |
 | **Model status provenance** (F-15) | The profile SHA-256 slot showed the checkpoint hash; the page claimed "CUDA ACTIVE · RTX 4050" with nothing detecting a GPU, and hardcoded a 0.25 threshold while the server reports 0.18. Now uses real, distinct hashes and server values. |
-| **Security** | F-01, F-02, F-03, F-08, F-09, F-14 above. |
+| **Deployment config ignored** (F-16) | Compose set `CROWDSIGHT_DATABASE_URL` and the media/artifact paths, but the service read none of them, so the database sat outside the mounted volume and **every session was lost when the container was recreated**. Compose also lacked the now-required JWT secret. Both fixed. |
+| **Security** | F-01, F-02, F-03, F-07, F-08, F-09, F-14 above. |
 
 All three zero-for-unknown bugs lived in `any`-typed code that bypassed the `ZoneReading` discriminated union, the one type designed to make that mistake impossible. See [`docs/DESIGN_DECISIONS.md`](../DESIGN_DECISIONS.md) #1.
 
@@ -70,17 +72,17 @@ All three zero-for-unknown bugs lived in `any`-typed code that bypassed the `Zon
 - **CI runs the same verify script** as local runs and the Stop hook.
 - `utcnow()` was replaced with `datetime.now(timezone.utc)`. The suite is now free of deprecation warnings.
 
-## Tests added: 93 → 329 backend, 38 → 65 frontend
+## Tests added: 93 → 346 backend, 38 → 66 frontend
 
 These were prioritised by risk, not by which lines were easiest to cover. They cover path traversal (6 encodings), range streaming, the frame quality-state rules, the job lifecycle and crash recovery, retention cascade, Postgres URL normalisation (with no driver needed), token and RBAC denial, live route-table authorization, 11 Hypothesis invariants, and the `ReviewWorkspace` safety behaviour.
 
 ## Still open
 
-All critical and high findings are closed. Remaining items (full repro steps in [`FINDINGS.md`](FINDINGS.md)):
+All critical and high findings are closed, and so are the ones that were waiting on a decision. Full details are in [`FINDINGS.md`](FINDINGS.md).
 
-1. **[MEDIUM] F-12: Shared zone boundaries double-count.** A person standing exactly on an edge between adjacent zones is counted in **both**. **This needs a product decision** on the tie-break rule, because every option changes what a count means at a boundary. It is pinned as a characterization test, not changed.
-2. **[MEDIUM]** F-07: predictable seeded dev credentials (deployment policy). F-10: the client re-derives counts (belongs with the `App.tsx` refactor).
-3. **[LOW]** F-11: timeline tooltip gap handling has not been audited.
+- **F-12, resolved as policy.** A person standing exactly on an edge shared by two zones is counted in both zones. This matches the existing rule for overlapping zones; the alternatives either depend on zone declaration order or under-count a zone. The validator now warns about shared edges, and a spreadsheet column that labelled the sum of zone counts as "total visible people" was renamed. See [decision #4](../DESIGN_DECISIONS.md).
+- **[MEDIUM] F-10:** the client re-derives counts itself. This belongs with the `App.tsx` refactor.
+- **[LOW] F-11:** timeline tooltip gap handling has not been audited.
 
 Also worth knowing:
 - Added **`python-dotenv`** as a `service` dependency (needed for mypy strict).
@@ -111,11 +113,11 @@ $ bash scripts/ai/verify.sh --full
 --- PASS: Mypy (strict)
 --- PASS: Semantic lint
 Required test coverage of 85% reached. Total coverage: 88.2%
-329 passed
+346 passed
 --- PASS: Pytest + coverage gate
 --- PASS: Frontend install (frozen lockfile)
  Test Files  15 passed (15)
-      Tests  65 passed (65)
+      Tests  66 passed (66)
 --- PASS: Frontend check (tsc + vitest)
 --- PASS: Frontend build
 RESULT: PASS - all stages green
