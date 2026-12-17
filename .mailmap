@@ -1,0 +1,9 @@
+# Collapse duplicate identities so `git shortlog -sne` reports real contributors.
+# Each person committed under both a GitHub handle and a full name.
+
+Lê Việt Hoàng <lviethoang22@gmail.com> <lviethoang22@gmail.com>
+Lê Việt Hoàng <lviethoang22@gmail.com> surmullet <lviethoang22@gmail.com>
+Lê Việt Hoàng <lviethoang22@gmail.com> Lê Việt Hoàng <139976046+surmullet@users.noreply.github.com>
+
+Đinh Phan Quốc Thắng <23521420@gm.uit.edu.vn> <23521420@gm.uit.edu.vn>
+Đinh Phan Quốc Thắng <23521420@gm.uit.edu.vn> QuocThang1302 <23521420@gm.uit.edu.vn>

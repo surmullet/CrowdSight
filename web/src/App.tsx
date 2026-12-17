@@ -21,6 +21,7 @@ import { usePlaybackStore } from '@/shared/state/playbackStore';
 import { useAuthStore } from '@/shared/state/authStore';
 import type { CrowdFrameObservation, ZoneReading, FrameQuality } from '@/shared/types/domain';
 import { LanguageProvider, useLanguage } from '@/shared/i18n/LanguageContext';
+import { authFetch } from '@/shared/api/authFetch';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -89,10 +90,14 @@ const INITIAL_MEDIA_CATALOG: MediaCatalogItem[] = [
 
 const INITIAL_ZONE_SETS: ZoneSetSummary[] = [];
 
+// Until /api/v1/model/profile answers, provenance is unknown. Hashes stay
+// empty (rendered as unavailable) rather than showing stale literals that may
+// not match the files on the server. Applicability fails closed.
 const DEFAULT_MODEL_PROFILE: ModelProfileInfo = {
   profileId: 'crowd_best_local_v2',
-  profileSha256: '83f5287f340ee77b4ba71f3014389146dfd2806283b9cf79427b3ecab6e7a2b2',
-  checkpointSha256: '12824a97e19a747c3f852ca335ca3b4e2bfb60e05770c059154265f7761a4ccc',
+  profileSha256: '',
+  checkpointSha256: '',
+  rawConfidenceThreshold: null,
   applicabilityStatus: 'EXPERIMENTAL_NO_APPROVAL',
   operationalAlertsAllowed: false,
 };
@@ -146,7 +151,7 @@ const AppContent: React.FC = () => {
 
   const refreshZoneSets = useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/zone-sets?t=${Date.now()}`);
+      const res = await authFetch(`/api/v1/zone-sets?t=${Date.now()}`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
@@ -171,7 +176,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     // 1. Fetch real sessions from SQLite backend
-    fetch('/api/v1/sessions')
+    authFetch('/api/v1/sessions')
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (data && data.length > 0) {
@@ -207,7 +212,7 @@ const AppContent: React.FC = () => {
       .catch((err) => console.log('Error fetching sessions:', err));
 
     // 2. Fetch real media assets from backend
-    fetch('/api/v1/media')
+    authFetch('/api/v1/media')
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (data && data.length > 0) {
@@ -236,14 +241,18 @@ const AppContent: React.FC = () => {
     refreshZoneSets();
 
     // 4. Fetch real model profile
-    fetch('/api/v1/model/profile')
+    authFetch('/api/v1/model/profile')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) {
           setModelProfile({
             profileId: data.profile_id || 'crowd_best_local_v2',
-            profileSha256: data.checkpoint_sha256 ? data.checkpoint_sha256.slice(0, 64) : 'crowd_best_local_v2',
+            // Each hash comes from its own field: the profile and the
+            // checkpoint are different artifacts.
+            profileSha256: data.model_profile_sha256 || '',
             checkpointSha256: data.checkpoint_sha256 || '',
+            rawConfidenceThreshold:
+              typeof data.raw_confidence_threshold === 'number' ? data.raw_confidence_threshold : null,
             applicabilityStatus: data.applicability_status || 'EXPERIMENTAL_NO_APPROVAL',
             operationalAlertsAllowed: Boolean(data.operational_alerts_allowed),
           });
@@ -277,7 +286,7 @@ const AppContent: React.FC = () => {
   const handleUploadMedia = async (file: File): Promise<MediaCatalogItem> => {
     const localBlobUrl = URL.createObjectURL(file);
     try {
-      const res = await fetch(`/api/v1/media/upload?filename=${encodeURIComponent(file.name)}`, {
+      const res = await authFetch(`/api/v1/media/upload?filename=${encodeURIComponent(file.name)}`, {
         method: 'POST',
         body: file,
       });
@@ -326,7 +335,7 @@ const AppContent: React.FC = () => {
   const fetchSessionDataset = useCallback(async (sessionId: string) => {
     if (!sessionId) return null;
     try {
-      const res = await fetch(`/api/v1/sessions/${sessionId}/dataset?t=${Date.now()}`);
+      const res = await authFetch(`/api/v1/sessions/${sessionId}/dataset?t=${Date.now()}`);
       if (res.ok) {
         const raw = await res.json();
         const data = normalizeDataset(raw);
@@ -457,14 +466,14 @@ const AppContent: React.FC = () => {
 
   const handleDeleteSession = async (id: string) => {
     try {
-      const res = await fetch(`/api/v1/sessions/${id}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/v1/sessions/${id}`, { method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || 'Không thể xóa phiên phân tích');
       }
       setSessions((prev) => prev.filter((s) => s.id !== id));
       // Đồng bộ lại danh sách phiên từ backend
-      const refreshRes = await fetch('/api/v1/sessions');
+      const refreshRes = await authFetch('/api/v1/sessions');
       if (refreshRes.ok) {
         const data = await refreshRes.json();
         setSessions(data);
@@ -487,7 +496,7 @@ const AppContent: React.FC = () => {
     useSynthetic: boolean;
   }) => {
     try {
-      const res = await fetch('/api/v1/sessions', {
+      const res = await authFetch('/api/v1/sessions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -776,12 +785,31 @@ const AppContent: React.FC = () => {
       };
 
   const activeReadings: ZoneReading[] = (realFrameObs?.zone_readings && realFrameObs.zone_readings.length > 0)
-    ? realFrameObs.zone_readings.map((zr: any) => ({
-        status: (zr.status === 'NOT_FULLY_OBSERVED' || zr.status === 'UNKNOWN' ? zr.status : 'COUNTED') as ZoneReading['status'],
-        count: zr.count ?? 0,
-        zoneId: zr.zoneId || zr.zone_id,
-        zoneName: zr.zoneName || zr.name,
-      }))
+    ? realFrameObs.zone_readings.map((zr: any) => {
+        // Anything that is not an explicit COUNTED reading is missing
+        // evidence and must never carry a count. STALE in particular is
+        // emitted by the backend with visible_count=null.
+        const rawStatus = zr.status ?? zr.availability;
+        const count = zr.count ?? zr.visible_count;
+        if (rawStatus !== 'COUNTED' || count === null || count === undefined) {
+          const status: ZoneReading['status'] =
+            rawStatus === 'NOT_FULLY_OBSERVED' || rawStatus === 'STALE'
+              ? rawStatus
+              : 'UNKNOWN';
+          return {
+            status,
+            zoneId: zr.zoneId || zr.zone_id,
+            zoneName: zr.zoneName || zr.name,
+            ...(status === 'STALE' ? { staleGapSeconds: zr.staleGapSeconds ?? 0 } : {}),
+          } as ZoneReading;
+        }
+        return {
+          status: 'COUNTED',
+          count,
+          zoneId: zr.zoneId || zr.zone_id,
+          zoneName: zr.zoneName || zr.name,
+        } as ZoneReading;
+      })
     : (sampleZones && sampleZones.length > 0)
       ? sampleZones.map((z: any) => {
           const count = (realFrameObs?.detections || []).filter((d: any) => {
@@ -959,7 +987,7 @@ const AppContent: React.FC = () => {
   // Real Operator Notes: fetch from SQLite backend for current session
   useEffect(() => {
     if (!currentSession?.id) return;
-    fetch(`/api/v1/sessions/${currentSession.id}/notes`)
+    authFetch(`/api/v1/sessions/${currentSession.id}/notes`)
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (Array.isArray(data)) {
@@ -979,7 +1007,7 @@ const AppContent: React.FC = () => {
   const handleAddSessionNote = async (text: string, mediaTime: number) => {
     if (!currentSession?.id) return;
     try {
-      const res = await fetch(`/api/v1/sessions/${currentSession.id}/notes`, {
+      const res = await authFetch(`/api/v1/sessions/${currentSession.id}/notes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ media_time_s: mediaTime, text, author: 'operator' }),
@@ -1002,7 +1030,7 @@ const AppContent: React.FC = () => {
   const handleDeleteSessionNote = async (noteId: string) => {
     if (!currentSession?.id) return;
     try {
-      const res = await fetch(`/api/v1/sessions/${currentSession.id}/notes/${noteId}`, {
+      const res = await authFetch(`/api/v1/sessions/${currentSession.id}/notes/${noteId}`, {
         method: 'DELETE',
       });
       if (res.ok || res.status === 204) {
@@ -1316,13 +1344,13 @@ const AppContent: React.FC = () => {
                       })),
                     };
 
-                    const res = await fetch(`/api/v1/zone-sets/${zoneSetId}/versions`, {
+                    const res = await authFetch(`/api/v1/zone-sets/${zoneSetId}/versions`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify(payload),
                     });
                     if (res.status === 404) {
-                      await fetch('/api/v1/zone-sets', {
+                      await authFetch('/api/v1/zone-sets', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -1360,6 +1388,7 @@ const AppContent: React.FC = () => {
               modelProfileId={modelProfile.profileId}
               modelProfileSha256={modelProfile.profileSha256}
               checkpointSha256={modelProfile.checkpointSha256}
+              rawConfidenceThreshold={modelProfile.rawConfidenceThreshold}
               applicabilityStatus={modelProfile.applicabilityStatus}
               operationalAlertsAllowed={modelProfile.operationalAlertsAllowed}
             />

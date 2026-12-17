@@ -1,3 +1,5 @@
+import logging
+import os
 from collections.abc import Generator
 from pathlib import Path
 
@@ -7,11 +9,26 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from crowdsight.service.api.deps import get_db, get_media_registry
+from crowdsight.service.api.deps import get_db, get_media_registry, require_write_role
 from crowdsight.service.storage.media_registry import MediaRegistry
 from crowdsight.service.storage.models import MediaAssetRecord
 
 router = APIRouter(prefix="/api/v1/media", tags=["Media Catalog"])
+
+logger = logging.getLogger("crowdsight.media")
+
+# 2 GiB default. Recorded fixed-camera clips are large, but an unbounded
+# stream lets a single request fill the disk.
+DEFAULT_MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def _max_upload_bytes() -> int:
+    raw = os.environ.get("CROWDSIGHT_MAX_UPLOAD_BYTES", "").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_UPLOAD_BYTES
+    return value if value > 0 else DEFAULT_MAX_UPLOAD_BYTES
 
 
 class MediaAssetResponse(BaseModel):
@@ -49,7 +66,7 @@ def get_media_asset(
     return asset
 
 
-@router.post("/upload", response_model=MediaAssetResponse, status_code=201, summary="Upload a video file to the server catalog")
+@router.post("/upload", response_model=MediaAssetResponse, status_code=201, summary="Upload a video file to the server catalog", dependencies=[Depends(require_write_role)])
 async def upload_media(
     request: Request,
     filename: str = Query(..., description="Tên tệp video tải lên"),
@@ -63,17 +80,40 @@ async def upload_media(
             detail=f"Định dạng video không được hỗ trợ: {ext}. Các định dạng cho phép: .mp4, .webm, .avi, .mov, .mkv",
         )
 
+    limit = _max_upload_bytes()
+    too_large_detail = f"Tệp video vượt quá giới hạn tải lên ({limit} byte)."
+
+    # Refuse early when the client declares an oversized body.
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(status_code=413, detail=too_large_detail)
+
     safe_name = Path(filename).name
     target_path = registry.media_root / safe_name
 
+    written = 0
+    too_large = False
     try:
         with target_path.open("wb") as buffer:
             async for chunk in request.stream():
+                written += len(chunk)
+                # Enforce while streaming: Content-Length can be absent or false.
+                if written > limit:
+                    too_large = True
+                    break
                 buffer.write(chunk)
     except Exception as exc:
         if target_path.is_file():
             target_path.unlink()
-        raise HTTPException(status_code=500, detail=f"Lỗi khi ghi tệp video lên máy chủ: {exc}") from exc
+        # Log details server-side; never echo exception text, which can
+        # contain absolute server paths.
+        logger.exception("Upload write failed for %s", safe_name)
+        raise HTTPException(status_code=500, detail="Lỗi khi ghi tệp video lên máy chủ.") from exc
+
+    if too_large:
+        if target_path.is_file():
+            target_path.unlink()
+        raise HTTPException(status_code=413, detail=too_large_detail)
 
     try:
         record = registry.register_file(target_path, display_name=display_name or safe_name)
@@ -81,7 +121,11 @@ async def upload_media(
     except Exception as exc:
         if target_path.is_file():
             target_path.unlink()
-        raise HTTPException(status_code=400, detail=f"Không thể đọc thông số video (OpenCV): {exc}") from exc
+        logger.warning("Uploaded file %s is not a readable video: %s", safe_name, exc)
+        raise HTTPException(
+            status_code=400,
+            detail="Không thể đọc thông số video. Tệp có thể bị hỏng hoặc không được hỗ trợ.",
+        ) from exc
 
 
 @router.get("/{asset_id}/stream", summary="Stream video with HTTP 206 Range support")

@@ -22,7 +22,7 @@ from crowdsight.service.analytics.trends import (
     TrendPoint,
     lttb_downsample,
 )
-from crowdsight.service.api.deps import get_artifact_store, get_db
+from crowdsight.service.api.deps import get_artifact_store, get_db, require_write_role
 from crowdsight.service.api.errors import APIProblemException
 from crowdsight.service.artifacts.store import ArtifactStore
 from crowdsight.service.domain.zones import ZoneSet
@@ -434,7 +434,7 @@ def get_quality_summary(
     }
 
 
-@router.post("/heatmaps", response_model=HeatmapMetadataModel, summary="Generate an image-space relative heat map")
+@router.post("/heatmaps", response_model=HeatmapMetadataModel, summary="Generate an image-space relative heat map", dependencies=[Depends(require_write_role)])
 def generate_heatmap(
     session_id: str,
     body: HeatmapGenerateRequest,
@@ -595,7 +595,7 @@ def list_notes(
     ]
 
 
-@router.post("/notes", response_model=NoteResponseModel, summary="Create an operator note")
+@router.post("/notes", response_model=NoteResponseModel, summary="Create an operator note", dependencies=[Depends(require_write_role)])
 def create_note(
     session_id: str,
     body: NoteCreateModel,
@@ -624,7 +624,7 @@ def create_note(
     )
 
 
-@router.delete("/notes/{note_id}", status_code=204, summary="Delete an operator note")
+@router.delete("/notes/{note_id}", status_code=204, summary="Delete an operator note", dependencies=[Depends(require_write_role)])
 def delete_note(
     session_id: str,
     note_id: str,

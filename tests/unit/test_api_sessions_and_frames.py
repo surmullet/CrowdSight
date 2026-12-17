@@ -1,17 +1,23 @@
 """Tests for session management, frames querying, and artifact retrieval endpoints."""
 from __future__ import annotations
 
+import warnings
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from crowdsight.service.api.app import create_app
 from crowdsight.service.api.deps import (
     get_artifact_store,
+    get_db_manager,
     get_media_registry,
     init_service_dependencies,
 )
+from crowdsight.service.storage.models import AuditLogRecord
+from tests.conftest import seed_users_and_authenticate
 from tests.e2e.test_synthetic_video_e2e import generate_synthetic_video
 
 
@@ -30,7 +36,7 @@ def api_context(tmp_path: Path) -> tuple[TestClient, str, str]:
         artifacts_dir=artifacts_dir,
     )
     app = create_app()
-    client = TestClient(app)
+    client = seed_users_and_authenticate(TestClient(app))
 
     # Register media
     video_path = media_dir / "test_video.mp4"
@@ -93,6 +99,49 @@ def test_session_lifecycle_and_deletion(api_context: tuple[TestClient, str, str]
     # Confirm 404
     after_del = client.get(f"/api/v1/sessions/{sess_id}")
     assert after_del.status_code == 404
+
+
+def test_session_purge_audit_timestamp_is_timezone_aware(
+    api_context: tuple[TestClient, str, str],
+) -> None:
+    """The SESSION_PURGED audit timestamp must be tz-aware UTC and deprecation-free.
+
+    Regression test for `datetime.utcnow()` in routers/sessions.py, which emitted a
+    DeprecationWarning and produced a naive timestamp with no UTC offset.
+    """
+    client, asset_id, zsv_id = api_context
+
+    create_res = client.post(
+        "/api/v1/sessions",
+        json={
+            "media_asset_id": asset_id,
+            "zone_set_version_id": zsv_id,
+            "use_synthetic": True,
+        },
+    )
+    assert create_res.status_code == 201
+    sess_id = create_res.json()["id"]
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        del_res = client.delete(f"/api/v1/sessions/{sess_id}")
+    assert del_res.status_code == 200
+
+    utcnow_warnings = [
+        str(w.message) for w in caught if "utcnow" in str(w.message).lower()
+    ]
+    assert not utcnow_warnings, f"deprecated utcnow() still in use: {utcnow_warnings}"
+
+    with get_db_manager().get_session() as db:
+        record = db.scalars(
+            select(AuditLogRecord).where(AuditLogRecord.action == "SESSION_PURGED")
+        ).one()
+        purged_at = record.details["purged_at"]
+
+    parsed = datetime.fromisoformat(purged_at)
+    assert parsed.tzinfo is not None, f"purged_at must be timezone-aware, got {purged_at!r}"
+    assert parsed.utcoffset() is not None
+    assert parsed.utcoffset().total_seconds() == 0, "purged_at must be UTC"
 
 
 def test_artifact_download(api_context: tuple[TestClient, str, str]) -> None:

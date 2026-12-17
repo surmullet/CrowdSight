@@ -145,7 +145,9 @@ export const ZoneEditor: React.FC<ZoneEditorProps> = ({
     }
 
     if (zones.length > 1) {
-      warnings.push('Chú ý: Nếu các zone chồng lấn, người trong vùng chung sẽ được đếm vào cả hai zone.');
+      warnings.push(
+        'Chú ý: Nếu các zone chồng lấn hoặc dùng chung một cạnh, người trong vùng chung hoặc đứng đúng trên cạnh chung sẽ được đếm vào cả hai zone.'
+      );
     }
 
     setValidation({

@@ -50,9 +50,16 @@ const DEFAULT_DEMO_USERS: Record<UserRole, UserProfile> = {
 const STORAGE_KEY_TOKEN = 'crowdsight_jwt_token';
 const STORAGE_KEY_USER = 'crowdsight_auth_user';
 
+/**
+ * Offline role switching is a development convenience only. The tokens it
+ * mints are not signed and the server rejects them, so it must never be
+ * enabled in a build that talks to a real deployment.
+ */
+export const DEMO_AUTH_ENABLED = import.meta.env.DEV;
+
 const getInitialState = (): { token: string | null; user: UserProfile | null } => {
   if (typeof window === 'undefined') {
-    return { token: null, user: DEFAULT_DEMO_USERS.OPERATOR };
+    return { token: null, user: null };
   }
   try {
     const savedToken = localStorage.getItem(STORAGE_KEY_TOKEN);
@@ -64,8 +71,9 @@ const getInitialState = (): { token: string | null; user: UserProfile | null } =
   } catch {
     // ignore
   }
-  // Default to Operator for seamless demo experience
-  return { token: 'mock-demo-token-operator', user: DEFAULT_DEMO_USERS.OPERATOR };
+  // Unauthenticated by default. A placeholder token would be sent to the API
+  // and rejected, which reads as a broken app rather than a login prompt.
+  return { token: null, user: null };
 };
 
 const initial = getInitialState();
@@ -93,6 +101,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   quickSwitchRole: (role) => {
+    if (!DEMO_AUTH_ENABLED) {
+      console.warn('quickSwitchRole is a development-only helper; log in instead.');
+      return;
+    }
     const targetUser = DEFAULT_DEMO_USERS[role];
     const mockToken = `mock-demo-token-${role.toLowerCase()}`;
     try {

@@ -28,6 +28,7 @@ const mockProfile = {
   profileId: 'crowd_best_local_v2',
   profileSha256: 'abc123profile',
   checkpointSha256: 'def456checkpoint',
+  rawConfidenceThreshold: 0.18,
   applicabilityStatus: 'EXPERIMENTAL_NO_APPROVAL',
   operationalAlertsAllowed: false,
 };

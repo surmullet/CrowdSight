@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from crowdsight.service.artifacts.store import ArtifactStore
-from crowdsight.service.auth.security import decode_access_token
+from crowdsight.service.auth.security import UserRole, decode_access_token
 from crowdsight.service.jobs.runner import JobManager
 from crowdsight.service.storage.database import DatabaseManager
 from crowdsight.service.storage.media_registry import MediaRegistry
@@ -30,18 +30,41 @@ def init_service_dependencies(
     """Initialize global service dependencies (called at application lifespan startup)."""
     global _db_manager, _media_registry, _artifact_store, _job_manager
 
+    import os
+
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+
+    # Explicit arguments win (tests, embedders). Otherwise read the
+    # CROWDSIGHT_* variables that docker-compose.yml and the Dockerfile set;
+    # previously they were ignored, so the database was written outside the
+    # mounted volume and lost when the container was recreated. DATABASE_URL
+    # is still accepted for existing local setups.
     if not db_url:
-        try:
-            from dotenv import load_dotenv
-            load_dotenv()
-        except ImportError:
-            pass
-        import os
-        db_url = os.environ.get("DATABASE_URL") or "sqlite:///./data/crowdsight.db"
+        db_url = (
+            os.environ.get("CROWDSIGHT_DATABASE_URL")
+            or os.environ.get("DATABASE_URL")
+            or "sqlite:///./data/crowdsight.db"
+        )
 
     base_dir = Path("./data").resolve()
-    media_path = Path(media_dir).resolve() if media_dir else base_dir / "media"
-    art_path = Path(artifacts_dir).resolve() if artifacts_dir else base_dir / "artifacts"
+    env_media = os.environ.get("CROWDSIGHT_MEDIA_ROOT", "").strip()
+    env_artifacts = os.environ.get("CROWDSIGHT_ARTIFACT_ROOT", "").strip()
+    if media_dir:
+        media_path = Path(media_dir).resolve()
+    elif env_media:
+        media_path = Path(env_media).resolve()
+    else:
+        media_path = base_dir / "media"
+    if artifacts_dir:
+        art_path = Path(artifacts_dir).resolve()
+    elif env_artifacts:
+        art_path = Path(env_artifacts).resolve()
+    else:
+        art_path = base_dir / "artifacts"
 
     media_path.mkdir(parents=True, exist_ok=True)
     art_path.mkdir(parents=True, exist_ok=True)
@@ -140,5 +163,12 @@ def require_role(*roles: str) -> Callable[[UserRecord], UserRecord]:
         return user
 
     return role_checker
+
+
+# Shared guard for state-changing routes: a VIEWER may read analysis results
+# but must never create, modify, or delete them. Applied per-route on write
+# handlers; reads are covered by the router-level get_current_user dependency
+# in api/app.py.
+require_write_role = require_role(UserRole.ADMIN.value, UserRole.OPERATOR.value)
 
 

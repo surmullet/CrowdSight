@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncGenerator
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import (
@@ -27,6 +27,7 @@ from crowdsight.service.api.deps import (
     get_db,
     get_db_manager,
     get_job_manager,
+    require_write_role,
 )
 from crowdsight.service.artifacts.store import ArtifactStore
 from crowdsight.service.jobs.runner import JobManager
@@ -143,7 +144,7 @@ def list_sessions(
     return [_to_session_response(r, db) for r in records]
 
 
-@router.post("", response_model=SessionResponse, status_code=201, summary="Create and start a new analysis session")
+@router.post("", response_model=SessionResponse, status_code=201, summary="Create and start a new analysis session", dependencies=[Depends(require_write_role)])
 def create_session(
     payload: SessionCreateRequest,
     background_tasks: BackgroundTasks,
@@ -397,7 +398,7 @@ def get_session_heatmap(
         raise HTTPException(status_code=404, detail="Heatmap file missing from artifact storage") from err
 
 
-@router.post("/{session_id}/cancel", summary="Request cooperative cancellation of a running session")
+@router.post("/{session_id}/cancel", summary="Request cooperative cancellation of a running session", dependencies=[Depends(require_write_role)])
 def cancel_session(
     session_id: str,
     db: Session = Depends(get_db),
@@ -414,7 +415,7 @@ def cancel_session(
     return {"status": "CANCELLING", "message": "Cancellation requested"}
 
 
-@router.delete("/{session_id}", summary="Purge session, related records, and artifacts")
+@router.delete("/{session_id}", summary="Purge session, related records, and artifacts", dependencies=[Depends(require_write_role)])
 def delete_session(
     session_id: str,
     db: Session = Depends(get_db),
@@ -445,7 +446,7 @@ def delete_session(
         action="SESSION_PURGED",
         entity_type="session",
         entity_id=session_id,
-        details={"purged_at": datetime.utcnow().isoformat()},
+        details={"purged_at": datetime.now(timezone.utc).isoformat()},
     )
     db.add(audit)
 

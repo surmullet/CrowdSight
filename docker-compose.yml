@@ -8,6 +8,14 @@ services:
       - "8080:8000"
     environment:
       - CROWDSIGHT_ENVIRONMENT=production
+      # Required in production: the service refuses to start without it.
+      # Put it in a .env file next to this compose file (never commit it):
+      #   python -c "import secrets; print(secrets.token_urlsafe(48))"
+      - CROWDSIGHT_JWT_SECRET=${CROWDSIGHT_JWT_SECRET:?set CROWDSIGHT_JWT_SECRET in .env (see .env.example)}
+      - CROWDSIGHT_CORS_ORIGINS=${CROWDSIGHT_CORS_ORIGINS:-http://localhost:8080}
+      # First-run admin. In production no demo accounts are created; set this
+      # (12+ characters) to bootstrap one ADMIN on an empty database.
+      - CROWDSIGHT_ADMIN_PASSWORD=${CROWDSIGHT_ADMIN_PASSWORD:-}
       - CROWDSIGHT_DATABASE_URL=sqlite:////app/data/db/crowdsight.db
       - CROWDSIGHT_MEDIA_ROOT=/app/data/media
       - CROWDSIGHT_ARTIFACT_ROOT=/app/data/artifacts

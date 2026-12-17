@@ -114,9 +114,18 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
     );
   }, [session, zones, zoneTrends, qualityIntervals, notes]);
 
+  // Depend on the note contents rather than the array identity. `initialNotes`
+  // defaults to a fresh `[]` on every render, so depending on the identity made
+  // this effect call setNotes on each pass, re-rendering in an unbounded loop.
+  const initialNotesKey = React.useMemo(
+    () => JSON.stringify(initialNotes.map((n) => [n.id, n.time, n.text, n.zoneId])),
+    [initialNotes]
+  );
+
   useEffect(() => {
     setNotes(initialNotes);
-  }, [initialNotes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialNotesKey]);
 
   const handleSeek = (time: number) => {
     setCurrentTime(time);

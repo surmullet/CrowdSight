@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Banner } from '@/shared/ui/Banner';
 import { formatMediaTime } from '@/features/player/PlayerControls';
+import { authFetch } from '@/shared/api/authFetch';
 
 export interface JobProgressData {
   sessionId: string;
@@ -125,7 +126,7 @@ export const JobProgressView: React.FC<JobProgressViewProps> = ({
     if (isCompleted) {
       if (sseRef.current) sseRef.current.close();
       // Fetch comprehensive quality counts from backend
-      fetch(`/api/v1/sessions/${sessionId}/summary`)
+      authFetch(`/api/v1/sessions/${sessionId}/summary`)
         .then((r) => (r.ok ? r.json() : null))
         .then((summary) => {
           if (summary) {
@@ -156,7 +157,7 @@ export const JobProgressView: React.FC<JobProgressViewProps> = ({
     // 1. Initial direct fetch
     const fetchInitial = async () => {
       try {
-        const res = await fetch(`/api/v1/sessions/${sessionId}?_t=${Date.now()}`);
+        const res = await authFetch(`/api/v1/sessions/${sessionId}?_t=${Date.now()}`);
         if (res.ok) {
           const data = await res.json();
           handleProgressData(data);
@@ -170,7 +171,7 @@ export const JobProgressView: React.FC<JobProgressViewProps> = ({
     // 2. Active Heartbeat Polling every 1200ms (resilient against tab throttle / severed SSE)
     const pollInterval = setInterval(async () => {
       try {
-        const res = await fetch(`/api/v1/sessions/${sessionId}?_t=${Date.now()}`);
+        const res = await authFetch(`/api/v1/sessions/${sessionId}?_t=${Date.now()}`);
         if (res.ok) {
           const data = await res.json();
           handleProgressData(data);
@@ -234,7 +235,7 @@ export const JobProgressView: React.FC<JobProgressViewProps> = ({
   const handleCancel = async () => {
     setIsCancelling(true);
     try {
-      await fetch(`/api/v1/sessions/${sessionId}/cancel`, { method: 'POST' });
+      await authFetch(`/api/v1/sessions/${sessionId}/cancel`, { method: 'POST' });
       setJob((prev) => ({ ...prev, status: 'CANCELLING' }));
     } catch {
       // Cancel request error

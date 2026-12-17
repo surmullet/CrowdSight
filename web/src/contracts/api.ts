@@ -758,6 +758,11 @@ export interface components {
             image_size: number;
             /** Model Family */
             model_family: string;
+            /**
+             * Model Profile Sha256
+             * @description SHA-256 of the model profile YAML the server loaded. Distinct from checkpoint_sha256.
+             */
+            model_profile_sha256: string;
             /** Operational Alerts Allowed */
             operational_alerts_allowed: boolean;
             /** Profile Id */
@@ -1105,7 +1110,9 @@ export interface operations {
     get_alerts_status_api_v1_alerts_status_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1120,12 +1127,23 @@ export interface operations {
                     "application/json": components["schemas"]["AlertStatusResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_artifact_api_v1_artifacts__artifact_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 artifact_id: string;
             };
@@ -1323,7 +1341,9 @@ export interface operations {
     list_media_api_v1_media_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1338,6 +1358,15 @@ export interface operations {
                     "application/json": components["schemas"]["MediaAssetResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     upload_media_api_v1_media_upload_post: {
@@ -1348,7 +1377,9 @@ export interface operations {
                 /** @description Tên hiển thị trong danh mục */
                 display_name?: string | null;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1377,7 +1408,9 @@ export interface operations {
     get_media_asset_api_v1_media__asset_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 asset_id: string;
             };
@@ -1410,7 +1443,9 @@ export interface operations {
             query?: {
                 frame_index?: number;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 asset_id: string;
             };
@@ -1443,6 +1478,7 @@ export interface operations {
             query?: never;
             header?: {
                 Range?: string | null;
+                Authorization?: string | null;
             };
             path: {
                 asset_id: string;
@@ -1474,7 +1510,9 @@ export interface operations {
     get_model_profile_api_v1_model_profile_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1489,6 +1527,15 @@ export interface operations {
                     "application/json": components["schemas"]["ModelProfileResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     list_sessions_api_v1_sessions_get: {
@@ -1497,7 +1544,9 @@ export interface operations {
                 status?: string | null;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1528,6 +1577,7 @@ export interface operations {
             query?: never;
             header?: {
                 "Idempotency-Key"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -1561,7 +1611,9 @@ export interface operations {
     get_session_api_v1_sessions__session_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1592,7 +1644,9 @@ export interface operations {
     delete_session_api_v1_sessions__session_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1625,7 +1679,9 @@ export interface operations {
     cancel_session_api_v1_sessions__session_id__cancel_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1658,7 +1714,9 @@ export interface operations {
     get_session_dataset_api_v1_sessions__session_id__dataset_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1689,7 +1747,9 @@ export interface operations {
     stream_session_events_api_v1_sessions__session_id__events_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1723,7 +1783,9 @@ export interface operations {
                 /** @description Export format */
                 format?: "jsonl" | "csv";
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1758,7 +1820,9 @@ export interface operations {
                 to_t?: number;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1795,7 +1859,9 @@ export interface operations {
                 t: number;
                 max_gap_s?: number;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1826,7 +1892,9 @@ export interface operations {
     get_session_heatmap_api_v1_sessions__session_id__heatmap_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1857,7 +1925,9 @@ export interface operations {
     generate_heatmap_api_v1_sessions__session_id__heatmaps_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1892,7 +1962,9 @@ export interface operations {
     get_heatmap_artifact_api_v1_sessions__session_id__heatmaps__artifact_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
                 artifact_id: string;
@@ -1924,7 +1996,9 @@ export interface operations {
     list_notes_api_v1_sessions__session_id__notes_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1955,7 +2029,9 @@ export interface operations {
     create_note_api_v1_sessions__session_id__notes_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1990,7 +2066,9 @@ export interface operations {
     delete_note_api_v1_sessions__session_id__notes__note_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
                 note_id: string;
@@ -2025,7 +2103,9 @@ export interface operations {
                 /** @description Max highlights */
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -2056,7 +2136,9 @@ export interface operations {
     get_quality_summary_api_v1_sessions__session_id__summary_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -2098,7 +2180,9 @@ export interface operations {
                 /** @description Max downsample points */
                 max_points?: number;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -2129,7 +2213,9 @@ export interface operations {
     list_zone_sets_api_v1_zone_sets_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2144,12 +2230,23 @@ export interface operations {
                     "application/json": components["schemas"]["ZoneSetDetailResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_zone_set_api_v1_zone_sets_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2182,7 +2279,9 @@ export interface operations {
     validate_zones_api_v1_zone_sets_validate_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2215,7 +2314,9 @@ export interface operations {
     get_zone_set_api_v1_zone_sets__zone_set_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 zone_set_id: string;
             };
@@ -2246,7 +2347,9 @@ export interface operations {
     create_zone_set_version_api_v1_zone_sets__zone_set_id__versions_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 zone_set_id: string;
             };

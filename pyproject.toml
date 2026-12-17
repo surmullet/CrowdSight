@@ -12,6 +12,37 @@ dependencies = [
   "PyYAML>=6.0.3,<7",
 ]
 
+[project.optional-dependencies]
+# Runtime dependencies for the FastAPI service. Derived from the actual imports
+# in src/ (grep -rhoE "^(import|from) \w+" src/), not guesswork.
+service = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",          # ASGI server for `make dev` (not imported directly)
+  "pydantic>=2.9,<3",
+  "sqlalchemy>=2.0,<3",
+  "opencv-python-headless>=4.10",  # imported as cv2
+  "shapely>=2.0,<3",
+  "jsonschema>=4.23",
+  "PyJWT>=2.9,<3",          # imported as jwt; was missing from CI entirely
+  "python-dotenv>=1.0",     # optional .env loading in deps.py / storage/database.py
+]
+# Heavy model dependencies stay optional: no CI job runs real inference.
+ml = [
+  "ultralytics>=8.3",
+  "torch>=2.4",
+]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=5.0",
+  "pytest-asyncio>=0.24",
+  "hypothesis>=6.112",
+  "ruff>=0.6",
+  "mypy>=1.11",
+  "types-PyYAML>=6.0",
+  "types-jsonschema>=4.23",
+  "httpx2>=2.18",           # required by starlette.testclient (plain httpx is deprecated)
+]
+
 [project.scripts]
 crowdsight = "crowdsight.cli.main:main"
 
@@ -72,4 +103,5 @@ ignore = [
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
