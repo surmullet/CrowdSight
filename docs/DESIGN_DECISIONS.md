@@ -90,33 +90,45 @@ Terms are permitted only inside an explicit negating phrase, so documenting the 
 
 ---
 
-## 4. A confirmed bug left unfixed, on purpose
+## 4. A boundary double-count, escalated first and then decided as policy
 
-**Context.** Hypothesis property tests found that zone containment accepts `poly.contains(pt) or poly.touches(pt)` ([`domain/zones.py:55`](../src/crowdsight/service/domain/zones.py)). A person standing exactly on a boundary shared by two adjacent zones is therefore counted in **both**, so summed per-zone counts can exceed the true number of visible people.
+**Context.** Hypothesis property tests found that zone containment accepts `poly.contains(pt) or poly.touches(pt)` ([`domain/zones.py:55`](../src/crowdsight/service/domain/zones.py)). A person standing exactly on a boundary shared by two adjacent zones is therefore counted in **both**, so summing the per-zone counts can exceed the number of visible people.
 
-Reproduced directly — two stripes meeting at `x=500`, anchor at `(500, 500)`:
+Reproduced directly, with two zones meeting at `x=500` and an anchor at `(500, 500)`:
 
 ```
 in zone A: True
-in zone B: True   -> one person counted twice
+in zone B: True   -> one person counted in both zones
 ```
+
+**First response: characterize, don't fix.** Every candidate fix changes what a count *means* at a boundary, and with it every number the product reports. So the behaviour was pinned in a test, logged as F-12, and escalated as a product decision rather than quietly "improved" by whoever found it.
 
 **Options considered.**
 
-1. Switch to half-open bounds, `[x0, x1)`.
+1. Half-open bounds such as `[x0, x1)`. This only makes sense for axis-aligned rectangles; zones here are arbitrary polygons.
 2. Assign to the nearest zone centroid.
-3. First-match-wins in iteration order.
-4. Leave it, document it, and escalate.
+3. First match wins, in declaration order.
+4. Keep boundary-inclusive containment, treat it as policy, and make it visible.
 
-**Choice.** Option 4 — characterize, don't fix.
+**Choice.** Option 4.
 
-Boundary-inclusive containment is *correct* for the single-zone case: a person on the edge of the only configured zone should be counted. Every fix is therefore a change to what a count *means* at a boundary, and it alters every number the product reports. Option 3 makes counts depend on zone declaration order, which is worse than the bug.
+The validator already had a written policy for overlapping zones: *"Persons in overlapping regions will be counted in both zones."* A shared edge is the zero-area case of an overlap, so counting the person in both zones is consistent with that rule, not an exception to it.
 
-That is a product decision with an owner, not a cleanup for whoever happened to find it.
+The alternatives are worse:
+- Option 3 makes a person's zone depend on the order zones were declared.
+- Option 2 is arbitrary for unusually shaped zones.
+- Option 1, applied to arbitrary polygons, can leave a person standing on a shared edge counted in *neither* zone, and that would under-report a zone.
 
-**Consequence.** Pinned by `test_shared_boundary_anchor_is_double_counted`, which asserts the *current* behaviour and states in its docstring that this is characterization, not approval. The conservation property deliberately asserts `>=` rather than `==`, with a comment pointing at the finding. Logged as F-12 in [`FINDINGS.md`](ai/FINDINGS.md) with the decision left open.
+Inclusive containment never under-reports any single zone, and the count is defined per zone, not as a site total.
 
-**Cost.** A known-wrong behaviour ships. Mitigated by being documented, tested, and visible rather than silently "improved."
+**What actually changed.** The real gap was that the policy was invisible:
+- The overlap warning tested `intersection.area > 1.0`, which a shared edge (zero area) never passes. The validator now also warns when zones *share a boundary*.
+- The zone editor's warning now mentions shared edges.
+- The spreadsheet column labelled *"Tổng Số Người Nhìn Thấy (Total)"* (total visible people) was renamed *"Tổng các vùng (Sum of zone counts)"*. With overlaps or shared edges, the sum of zone counts is not a count of people, and the old label claimed it was.
+
+**Consequence.** `test_shared_boundary_anchor_is_double_counted` now documents the policy instead of an open question. Four validator tests cover shared edges, corner-only contact (no warning), separated zones, and overlaps. A report test makes sure the row total is never labelled as a number of people.
+
+**Cost.** Summed zone counts can exceed the number of distinct people when zones overlap or share an edge. This is now stated wherever a sum appears instead of being hidden.
 
 ---
 

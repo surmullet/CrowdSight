@@ -116,7 +116,7 @@ That result is why the system is built the way it is. Rather than quietly shippi
 - [`ai/FINDINGS.md`](docs/ai/FINDINGS.md) — 14 triaged findings with severity, `file:line`, and reproduction steps
 - [`ai/REFACTOR_PLAN.md`](docs/ai/REFACTOR_PLAN.md) — staged plan for splitting the oversized modules (proposal, not executed)
 
-A representative example: Hypothesis found that zone containment accepts `contains() or touches()`, so a person standing exactly on a boundary between adjacent zones is counted in **both**, inflating summed counts. It is pinned as a characterization test rather than silently "fixed", because every candidate fix changes what a count *means* at a boundary — and therefore every number the product reports. That is a product decision with an owner, not a cleanup for whoever found it. Tracked as F-12.
+A representative example: Hypothesis found that zone containment accepts `contains() or touches()`, so a person standing exactly on a boundary between adjacent zones is counted in **both** zones. It was first pinned in a test and escalated rather than silently "fixed", because every tie-break rule changes what a count means. It was then decided as policy, consistent with the existing rule for overlapping zones. The validator now warns about shared edges, and a spreadsheet column that called the sum of zone counts "total visible people" was relabelled. See [decision #4](docs/DESIGN_DECISIONS.md#4-a-boundary-double-count-escalated-first-and-then-decided-as-policy).
 
 ## Contributors
 

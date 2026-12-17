@@ -12,15 +12,15 @@ Phase 5 bug hunt. Three review passes over the whole repo — security, contract
 |---|---:|---:|---:|
 | Critical | 0 | 1 | 1 |
 | High | 0 | 5 | 5 |
-| Medium | 3 | 2 | 5 |
+| Medium | 1 | 4 | 5 |
 | Low | 1 | 2 | 3 |
-| **Total** | **4** | **10** | **14** |
+| **Total** | **2** | **12** | **14** |
 
 Plus one finding added after this triage and already fixed: model status showed duplicated and fabricated provenance (`6c62a43`, see below).
 
 Fixed: F-01, F-02, F-03 (security, commit `015458b`), F-04, F-05, F-06 (zero-for-unknown class) and F-13. Earlier phases fixed three more (job audit status, `ReviewWorkspace` render loop, `utcnow`).
 
-**All critical and high findings are closed.** Remaining: F-12 (needs a product decision), F-07 (default credentials, a deployment policy), F-10 (client-side count re-derivation, overlaps the `App.tsx` refactor) and F-11 (tooltip audit).
+**All critical, high, and decision-blocked findings are closed.** Remaining: F-10 (client-side count re-derivation, which belongs with the `App.tsx` refactor) and F-11 (tooltip audit).
 
 ---
 
@@ -76,10 +76,10 @@ Fixed: F-01, F-02, F-03 (security, commit `015458b`), F-04, F-05, F-06 (zero-for
 - **Issue:** `allow_origins=["*"]` with `allow_credentials=True`, `allow_methods=["*"]`, `allow_headers=["*"]`. Any origin may issue credentialed cross-site requests. Combined with F-01 this means any visited web page can enumerate and delete sessions on a reachable instance.
 - **Suggested fix:** Restrict to the Vite dev origin (`http://localhost:3000`) and configure real origins per environment. Browsers reject `*` + credentials, but non-browser clients and misconfigured proxies do not.
 
-### [MEDIUM] F-07 — Seeded default credentials are predictable
+### [MEDIUM] F-07 — Seeded default credentials are predictable  ✅ FIXED
 
 - **Location:** `src/crowdsight/service/auth/security.py:74+` (`seed_default_users_if_empty`)
-- **Status:** Confirmed. Open.
+- **Status:** Confirmed, then fixed. Demo accounts are seeded only in development. Production/staging creates one ADMIN only when `CROWDSIGHT_ADMIN_PASSWORD` (12+ characters) is set, and otherwise no accounts. 7 tests.
 - **Issue:** Seeds `admin`/`admin123`, `operator`/`operator123`, `viewer`/`viewer123` whenever the users table is empty, with no forced rotation.
 - **Suggested fix:** Seed only in development, or force a password change on first login.
 
@@ -148,10 +148,10 @@ Fixed: F-01, F-02, F-03 (security, commit `015458b`), F-04, F-05, F-06 (zero-for
 - **Issue:** `details={"previous_status": job.status}` was evaluated *after* `job.status = "FAILED"`, so every recovery recorded `FAILED` and it was impossible to tell whether a job died mid-run (`RUNNING`) or during cancellation (`CANCELLING`). The pre-existing test asserted the audit row count but never its contents.
 - **Fix:** Capture `previous_status` before overwriting. Test: `test_recovery_audit_records_the_real_previous_status`.
 
-### [MEDIUM] F-12 — Shared zone boundaries double-count a person
+### [MEDIUM] F-12 — Shared zone boundaries double-count a person  ✅ RESOLVED (policy)
 
 - **Location:** `src/crowdsight/service/domain/zones.py:50-62` (`ZoneDefinition.contains_point`)
-- **Status:** **Confirmed by execution.** Open — **needs a product decision.**
+- **Status:** Confirmed by execution, then **decided as policy**: boundary-inclusive counting stays, consistent with the existing overlap rule. The validator now warns on shared edges, the zone editor warning mentions them, and the spreadsheet column that called the sum of zone counts 'total visible people' was relabelled. See `docs/DESIGN_DECISIONS.md` #4.
 - **Issue:** Containment accepts `poly.contains(pt) or poly.touches(pt)`, so an anchor lying exactly on an edge shared by two adjacent zones is claimed by **both**. Summed per-zone counts then exceed the true number of visible people.
 - **Reproduction:** two stripes meeting at `x = 500`; anchor at `(500, 500)`:
   ```
@@ -196,8 +196,6 @@ Two contract strengths worth recording, both verified by test:
 
 | # | Severity | Item | Needs |
 |---|---|---|---|
-| F-12 | Medium | Zone-boundary double-count tie-break | **Product decision** |
-| F-07 | Medium | Default credentials | Deployment policy |
 | F-10 | Medium | Client-side count re-derivation | Refactor, overlaps `App.tsx` split |
 | F-11 | Low | Audit timeline tooltip gap handling | Test pass |
 
@@ -214,3 +212,10 @@ F-01, F-02, F-03, F-08, F-09 and F-14 are fixed. What remains needs a product or
 - **Issue:** `/model/profile` returned no profile hash, so the UI put the checkpoint hash in the "profile SHA-256" slot as well, showing one value twice. The page also showed a hardcoded "CUDA ACTIVE · RTX 4050 · FP16" banner (nothing detects a device), a hardcoded 0.25 threshold (the server reports 0.18), and invented default hashes, including `e3b0c442…`, the SHA-256 of an empty string.
 - **Why it matters:** Accurate provenance is a domain rule, and this page is where operators check it.
 - **Fix:** The endpoint returns the real SHA-256 of the loaded profile YAML; the threshold comes from the server; the banner is removed; missing values render as unavailable. 8 tests, all failing before the fix.
+
+### [HIGH] F-16 — Deployment config was ignored; data lost on container restart  ✅ FIXED
+
+- **Location:** `src/crowdsight/service/api/deps.py`, `docker-compose.yml`
+- **Status:** Found during a follow-up check of the security fixes, then fixed.
+- **Issue:** Compose and the Dockerfile set `CROWDSIGHT_DATABASE_URL`, `CROWDSIGHT_MEDIA_ROOT` and `CROWDSIGHT_ARTIFACT_ROOT`, but the service read none of them. The SQLite file landed outside the mounted volume, so recreating the container discarded every session. Separately, compose runs in production mode but did not supply the now-required JWT secret, which caused a crash loop.
+- **Fix:** The variables are honoured (explicit arguments still win, and `DATABASE_URL` is still accepted). Compose requires `CROWDSIGHT_JWT_SECRET` via `${VAR:?}`, so `docker compose up` fails immediately with a clear message. 6 tests, 4 failing before the fix.
